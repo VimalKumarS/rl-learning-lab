@@ -4,15 +4,15 @@ Notes and interactive guides from learning reinforcement learning, from a small 
 
 ## Start here
 
-| Step | File | What it covers |
+| Step | Guide | What it covers |
 |---|---|---|
-| 1 | `index.html` | The basics: states, rewards, policies and Q-learning, with a live gridworld and a quiz |
-| 2 | `01_q_learning.py` | The same gridworld in about 80 lines of plain Python |
-| 3 | `L3_visual_guide.html` | Policy gradients: REINFORCE, baselines and actor-critic, with networks you can train step by step |
-| 4 | `LAB_GUIDE.md` | A cell-by-cell companion to the course's Archer notebook |
-| 5 | `rlhf/L5_visual_guide.html` | RLHF: reward models, token rewards, reward hacking and the value head |
+| 1 | [RL basics](RL_basics.md) | The basics: states, rewards, policies and Q-learning, with a quiz |
+| 2 | [Gridworld script](01_q_learning.py) | The same gridworld in about 80 lines of plain Python |
+| 3 | [Archer visual guide](L3_visual_guide.md) | Policy gradients: REINFORCE, baselines and actor-critic, with one network update shown step by step |
+| 4 | [Archer cell guide](LAB_GUIDE.md) | A cell-by-cell companion to the course's Archer notebook |
+| 5 | [RLHF visual guide](rlhf/L5_visual_guide.md) | RLHF: reward models, token rewards, reward hacking and the value head |
 
-GitHub shows HTML files as source code. Clone or download the repo, then open them in a browser. They need no installation or internet connection.
+The guides also come as interactive pages, with sliders and networks you can train: `index.html`, `L3_visual_guide.html` and `rlhf/L5_visual_guide.html`. GitHub shows those as source code, so download the repo and open them in a browser.
 
 ## Run the code
 
@@ -37,12 +37,12 @@ The TODOs are filled in and explained, and the saved results are included.
 
 | Notebook | Topic |
 |---|---|
-| `L3_Build_the_Archer.ipynb` | REINFORCE, baseline and actor-critic |
-| `rlhf/L5_Lab_A_Reward_Model.ipynb` | Learn a reward model from human preferences |
-| `rlhf/L5_Lab_B_Token_Rewards.ipynb` | Turn one score into token advantages |
-| `rlhf/L5_Lab_C_Reward_Hacking.ipynb` | Find replies that fool the reward model |
-| `rlhf/L5_Lab_D_Value_Head.ipynb` | Train the critic |
-| `rlhf/L5_Flagship_Align_Tiny_Assistant.ipynb` | Full RLHF with PPO (not run yet) |
+| [L3_Build_the_Archer.ipynb](L3_Build_the_Archer.ipynb) | REINFORCE, baseline and actor-critic |
+| [rlhf/L5_Lab_A_Reward_Model.ipynb](rlhf/L5_Lab_A_Reward_Model.ipynb) | Learn a reward model from human preferences |
+| [rlhf/L5_Lab_B_Token_Rewards.ipynb](rlhf/L5_Lab_B_Token_Rewards.ipynb) | Turn one score into token advantages |
+| [rlhf/L5_Lab_C_Reward_Hacking.ipynb](rlhf/L5_Lab_C_Reward_Hacking.ipynb) | Find replies that fool the reward model |
+| [rlhf/L5_Lab_D_Value_Head.ipynb](rlhf/L5_Lab_D_Value_Head.ipynb) | Train the critic |
+| [rlhf/L5_Flagship_Align_Tiny_Assistant.ipynb](rlhf/L5_Flagship_Align_Tiny_Assistant.ipynb) | Full RLHF with PPO (not run yet) |
 
 Run Lab A first and save its model to `rlhf/rm`, because the other RLHF labs load it. The model isn't in this repo because it is about 500 MB. Lab A took roughly 30 minutes on the Mac.
 
