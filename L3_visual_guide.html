@@ -1,0 +1,269 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Build the Archer: visual guide</title>
+<style>
+:root{--c0:#338ced;--c1:#e76624;--c2:#00a888;--ink:#efefef;--mut:#a8a8a8;--s:#191919;--l:#383838}
+*{box-sizing:border-box}body{margin:0;background:#0b0b0b;color:var(--ink);font:16px/1.6 system-ui,sans-serif}
+main{max-width:1000px;margin:auto;padding:32px 20px 80px}h1{font-size:2.1rem;line-height:1.2;margin:0 0 8px}h2{margin:60px 0 10px}h3{margin:0 0 6px;font-size:1.05rem}p,li{max-width:70ch}.mut{color:var(--mut)}
+.card{background:var(--s);border:1px solid var(--l);border-radius:10px;padding:18px;min-width:0}.g2,.g3{display:grid;gap:14px}.g2{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}.g3{grid-template-columns:repeat(auto-fit,minmax(270px,1fr))}
+code,.mono{font-family:ui-monospace,Menlo,monospace;font-size:.93em}.eq{background:#111;border-radius:8px;padding:10px 12px;overflow-x:auto;white-space:nowrap;margin:8px 0}
+svg{width:100%;height:auto;display:block}svg text{fill:var(--ink);font:14px system-ui}svg .m{fill:var(--mut)}
+button{background:var(--s);color:var(--ink);border:1px solid #5a5a5a;border-radius:8px;padding:9px 14px;font:inherit;cursor:pointer}button:hover,button[aria-pressed=true]{border-color:var(--c0)}button[aria-pressed=true]{background:#16304d}button:focus-visible{outline:2px solid var(--c0);outline-offset:2px}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}.wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--l);white-space:nowrap}th{color:var(--mut);font-weight:500}
+.row{display:grid;grid-template-columns:42px 1fr 44px;gap:8px;align-items:center;margin:7px 0}.stack{display:flex;gap:2px;height:18px}.stack i{display:block;border-radius:3px;min-width:0}.num{text-align:right;font-variant-numeric:tabular-nums}
+.key{display:flex;gap:16px;flex-wrap:wrap}.key span:before{content:"";display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;background:var(--k)}
+.hb{display:grid;grid-template-columns:170px 1fr 80px;gap:10px;align-items:center;margin:10px 0}.hb i{display:block;height:16px;background:var(--c0);border-radius:0 4px 4px 0;min-width:2px}@media(max-width:600px){.hb{grid-template-columns:110px 1fr 64px}}
+input[type=range]{width:100%;accent-color:var(--c0)}
+.ex{border-color:#00a888;margin:22px 0}.ex p{margin:6px 0}
+.code{background:#111;border:1px solid var(--l);border-radius:8px;padding:14px;overflow-x:auto;font:13.5px/1.55 ui-monospace,Menlo,monospace;margin:10px 0}.cm{color:#8fbf8f}.out{font-size:12px}.g2>div{min-width:0}
+.ref{color:var(--mut);font-size:.88em;margin:14px 0 -4px}.nflow{display:grid;gap:14px;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);margin-top:14px}.nflow pre{margin:0;font-size:12.5px}#nnet{display:grid;gap:14px}#ncode span{display:block;padding:0 6px;border-left:3px solid transparent;color:#8a8a8a}#ncode .hl{background:#16304d;border-color:var(--c0);color:var(--ink)}button:disabled{opacity:.45;cursor:default}@media(max-width:760px){.nflow{grid-template-columns:1fr}}
+#ntab th,#ntab td{padding:7px 4px}
+</style></head><body><main>
+<h1>Build the Archer: what we tried and why it works</h1>
+<p>An archer learns, by trial and error, to walk close to the target before shooting. We taught it with three methods. They share one learning rule and differ in a single number.</p>
+
+<h2>What we are trying to achieve</h2>
+<p>We want a program that <b>learns to make a series of good decisions by itself</b>, when all we can tell it is how well things turned out. We don't write the rules, and we don't show it the right answers.</p>
+<p>The archer is a toy version of that. Here is a more familiar one.</p>
+<h3 style="margin-top:24px">A support assistant</h3>
+<p>A customer writes: <i>"My payment failed."</i> At each turn, the assistant can do one of three things:</p>
+<ul><li><b>Ask a useful question</b>, such as "What error did you see?" It learns more, but uses a little of the customer's patience.</li><li><b>Go off topic.</b> This uses patience and makes the problem less clear.</li><li><b>Answer now.</b> The conversation ends and the customer rates it.</li></ul>
+<div class="g2"><div class="card"><h3>Answer straight away</h3><p>"Try another card." Sometimes right, usually a generic guess.</p><p>Rating: <b>mediocre</b></p></div><div class="card"><h3>Ask twice, then answer</h3><p>"Your bank blocked it as a foreign payment. Approve it in their app and retry."</p><p>Rating: <b>excellent</b></p></div></div>
+<p>We want the assistant to discover for itself that asking first is worth it. That is hard for one reason: <b>each question looks like a cost at the time, and the benefit only shows up at the end.</b></p>
+<p>The archer faces the same decision, with distances in place of words:</p>
+<div class="card wrap"><table><tr><th>Idea</th><th>Support assistant</th><th>Archer</th></tr><tr><td>State: what it knows</td><td>How clear the problem is</td><td>Distance to the target</td></tr><tr><td>A small cost that helps later</td><td>Ask a useful question</td><td>Step closer</td></tr><tr><td>A cost that doesn't help</td><td>Go off topic</td><td>Step back</td></tr><tr><td>The final action</td><td>Answer</td><td>Shoot</td></tr><tr><td>Reward</td><td>Customer rating</td><td>Points for the shot</td></tr><tr><td>The tempting shortcut</td><td>Guess immediately</td><td>Shoot from far away</td></tr></table></div>
+<p>The lab uses the archer because its state is a single number, so it trains in seconds and we can check every step. The green boxes below bring each idea back to the support assistant.</p>
+<h2>1. The problem</h2>
+<svg viewBox="0 0 900 200" role="img" aria-label="Shooting pays 10 at 10 metres, 7.2 at 20, 4.4 at 30, 1.6 at 40 and minus 1.2 at 50"><g id="field"></g></svg>
+<p>The archer starts at a random distance and can step <b>closer</b>, step <b>back</b> or <b>shoot</b>. Each step costs 0.2. Shooting ends the episode.</p>
+<div class="g2"><div class="card"><h3>Always shoot straight away</h3><p>Average score: <b>4.4</b>. Easy to discover, but mediocre.</p></div><div class="card"><h3>Walk to 10m, then shoot</h3><p>Average score: <b>9.6</b>. Better, but the archer must accept small costs first.</p></div></div>
+<p>This is what makes reinforcement learning different from ordinary supervised learning. Nobody tells the archer "at 30m, the correct action is to step closer". It only gets points, and the points can mislead it. Stepping closer always looks bad at that moment, because it costs 0.2. Its benefit only shows up later, when the shot pays 10 instead of 4.4.</p>
+<p>So the archer has two problems to solve:</p>
+<ul><li><b>Credit.</b> The big reward arrives on the last action. How much of it was earned by the steps before?</li><li><b>Exploration.</b> If it finds that shooting early pays 4.4, why would it ever try walking?</li></ul>
+<p>Everything below is an answer to one of these two problems.</p>
+
+<h2>2. Two networks: the policy and the value model</h2>
+<div class="g2">
+<div class="card"><h3>Policy (the actor)</h3><p>Answers: <b>what should I do here?</b></p>
+<svg viewBox="0 0 400 120" role="img" aria-label="Distance goes into the policy network, which outputs a probability for each action"><defs><marker id="m" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8z" fill="#a8a8a8"/></marker></defs><text x="4" y="64">Distance</text><path d="M70 60H118" stroke="#a8a8a8" stroke-width="2" marker-end="url(#m)"/><rect x="122" y="30" width="100" height="60" rx="8" fill="#16304d" stroke="#338ced"/><text x="172" y="65" text-anchor="middle">Network</text><path d="M224 60H262" stroke="#a8a8a8" stroke-width="2" marker-end="url(#m)"/><text x="272" y="36">Closer 70%</text><text x="272" y="64">Back 10%</text><text x="272" y="92">Shoot 20%</text></svg>
+<p><b>How it trains:</b> make an action more likely if its weight is positive, less likely if negative.</p><div class="eq mono">loss = -(weight * logp)</div></div>
+<div class="card"><h3>Value model (the critic)</h3><p>Answers: <b>how well do I expect to do from here?</b></p>
+<svg viewBox="0 0 400 120" role="img" aria-label="Distance goes into the value network, which outputs one number"><text x="4" y="64">Distance</text><path d="M70 60H118" stroke="#a8a8a8" stroke-width="2" marker-end="url(#m)"/><rect x="122" y="30" width="100" height="60" rx="8" fill="#0d3831" stroke="#00a888"/><text x="172" y="65" text-anchor="middle">Network</text><path d="M224 60H262" stroke="#a8a8a8" stroke-width="2" marker-end="url(#m)"/><text x="272" y="64">V = 8.6</text></svg>
+<p><b>How it trains:</b> guess, see what happened, reduce the error. It is ordinary regression.</p><div class="eq mono">loss = (target - V)²</div></div></div>
+<h3 style="margin-top:28px">How the policy works</h3>
+<p>The policy outputs one raw score per action. A function called softmax turns those scores into probabilities that add up to 100%. The archer then <b>rolls a weighted die</b> using those probabilities. It doesn't simply take the top action, because an action it never tries is an action it can never learn about.</p>
+<p>At first the network is random, so all three actions are roughly equally likely. Training slowly shifts probability towards the actions that work out well.</p>
+<p>This is the network. The distance goes in, and three scores come out:</p><p class="ref">In the notebook: cell 4</p>
+<pre class="code">class Policy(nn.Module):                      <span class="cm"># the actor</span>
+    def __init__(self, obs_dim, n_act, h=64):
+        super().__init__()
+        self.net = nn.Sequential(
+            nn.Linear(obs_dim, h),            <span class="cm"># distance in -&gt; 64 hidden units</span>
+            nn.Tanh(),                        <span class="cm"># lets it learn curves, not just straight lines</span>
+            nn.Linear(h, n_act))              <span class="cm"># -&gt; one score per action (3 scores)</span>
+    def forward(self, x): return self.net(x)</pre><p>And this is how the archer uses it to choose an action:</p><p class="ref">In the notebook: cell 6</p>
+<pre class="code">logits = policy(state)                        <span class="cm"># 3 raw scores</span>
+dist   = Categorical(logits=logits)           <span class="cm"># scores -&gt; probabilities</span>
+action = dist.sample()                        <span class="cm"># roll the weighted die</span>
+logp   = dist.log_prob(action)                <span class="cm"># keep this: it links the action to the network</span></pre><p><span class="mono">logp</span> is the key piece. PyTorch remembers which parts of the network produced it, so later it can work out how to make that action more or less likely.</p>
+<h3 style="margin-top:28px">How the value model works</h3>
+<p>The value model is like an experienced coach standing next to the archer. It never shoots. It looks at the distance and says "from here, you usually end up with about 8 points".</p>
+<p>It learns by correcting its own guesses. Say it guesses 0 at 30m, and the archer then earns 8.6 from there. The guess was 8.6 too low, so it moves part of the way, say a tenth: 0 becomes 0.86. Next time it becomes 1.63, and so on until its guesses match what usually happens.</p>
+<p>The network is almost the same. <b>Only the last layer differs:</b> it gives one number instead of three scores.</p><p class="ref">In the notebook: cell 4</p>
+<pre class="code">class Value(nn.Module):                       <span class="cm"># the critic</span>
+    def __init__(self, obs_dim, h=64):
+        super().__init__()
+        self.net = nn.Sequential(
+            nn.Linear(obs_dim, h),
+            nn.Tanh(),
+            nn.Linear(h, 1))                  <span class="cm"># -&gt; a single number: expected return</span>
+    def forward(self, x): return self.net(x).squeeze(-1)</pre>
+<h3 style="margin-top:28px">Why have both?</h3>
+<p>A score means little without something to compare it to. Is 4.4 points good? From 50m it would be excellent. From 10m it would be terrible. The value model supplies that comparison, so the policy can tell a good decision from a lucky starting position. Plain REINFORCE has no value model, and we'll see what that costs it.</p>
+
+<div class="card ex"><h3>In the support example</h3><p><b>The policy</b> is the assistant deciding: ask, or answer?</p><p><b>The value model</b> is a supervisor reading along: "The problem is clear now. Conversations like this usually end with a 9." The supervisor never talks to the customer.</p></div>
+<h2>3. The learning rule</h2>
+<p>After each action, we want to do one simple thing: <b>if it worked out well, make it more likely next time. If it worked out badly, make it less likely.</b></p>
+<p>PyTorch can't follow that instruction directly. All it can do is adjust a network to make some number, the loss, smaller. So we need a number that gets smaller exactly when the right thing happens:</p>
+<div class="eq mono">loss = -(weight * logp)</div>
+<ul><li><b>logp</b> is the log of the probability the policy gave to the action it took. It rises towards 0 as the action becomes more likely.</li><li><b>weight</b> says how well the action worked out. This is the part the three methods disagree on.</li><li><b>The minus sign</b> flips the direction. Making the loss smaller now means making a well-rewarded action more likely.</li></ul>
+<p>Try it. The archer is at 30m, equally unsure about all three actions, and it <b>shoots</b>. Move the slider to choose the weight, and see the policy after one update.</p>
+<div class="card"><label>Weight on "shoot": <b id="wv"></b><input id="w" type="range" min="-3" max="3" step=".1" value="1"></label><div id="one"></div><p id="wt" aria-live="polite"></p></div>
+<p>Notice two things. The <b>sign</b> sets the direction, and the <b>size</b> sets how hard the push is. Also, when "shoot" goes up, the other two must go down, because probabilities always add up to 100%.</p>
+<p>That second point explains how the archer gets stuck. Every push towards shooting is also a push away from walking.</p>
+<p class="mut">The lab adds a small entropy bonus to this loss. Entropy measures how undecided the policy is, so the bonus gently discourages it from becoming certain too soon.</p>
+
+<div class="card ex"><h3>In the support example</h3><p>After a conversation that ended well, the assistant becomes a little more likely to ask questions at that point. After one that ended badly, a little less likely. No one ever writes the rule "ask first". It builds up from many small nudges.</p></div>
+<p>In REINFORCE with a baseline and in actor-critic, <span class="mono">weight</span> is called <span class="mono">adv</span>. This is the lab's line, with the entropy bonus:</p><p class="ref">In the notebook: cell 16</p>
+<pre class="code">loss = -(adv * logp).mean() - ent_coef * ent.mean()</pre>
+<h2>4. Three ways to choose the weight</h2>
+<p>Let's follow one episode. The archer starts at 30m, steps closer twice, then shoots from 10m. Its rewards are −0.2, −0.2 and 10.</p>
+<h3 style="margin-top:24px">First, share out the credit</h3>
+<p>Judged by its own reward, each step closer looks like a mistake. So we give each action credit for everything that came after it. That total is the <b>return, G</b>. We calculate it backwards, because each return needs the one after it:</p>
+<div class="card wrap"><table><tr><th>Action</th><th>Own reward</th><th>Calculation</th><th>Return G</th></tr><tr><td>Shoot at 10m</td><td>10</td><td>nothing comes after</td><td><b>10.00</b></td></tr><tr><td>Closer at 20m</td><td>−0.2</td><td>−0.2 + 0.95 × 10</td><td><b>9.30</b></td></tr><tr><td>Closer at 30m</td><td>−0.2</td><td>−0.2 + 0.95 × 9.30</td><td><b>8.64</b></td></tr></table></div>
+<p>Now the first step has a return of 8.64 instead of −0.2. The 0.95 is γ (gamma). It makes later rewards count slightly less, so reaching the same reward sooner is better.</p>
+<p class="ref">In the notebook: cell 14</p>
+<pre class="code">def discounted_returns(rewards, gamma=GAMMA):
+    G, out = 0.0, []
+    for r in reversed(rewards):               <span class="cm"># start from the last reward</span>
+        G = r + gamma * G                     <span class="cm"># this reward + everything after it</span>
+        out.append(G)
+    return list(reversed(out))                <span class="cm"># back into time order</span></pre>
+<h3 style="margin-top:24px">Then, choose the weight</h3>
+<div class="g3">
+<div class="card"><h3>REINFORCE</h3><div class="eq mono">weight = G</div><p>"How well did it go from here?"</p><p class="mut">Shooting from 30m gives +4.4, so it is encouraged, even though walking in is better.</p></div>
+<div class="card"><h3>REINFORCE + baseline</h3><div class="eq mono">weight = G - V(s)</div><p>"Did it go better than expected?"</p><p class="mut">If the critic expected 6.5, shooting gives −2.1, so it is discouraged.</p></div>
+<div class="card"><h3>Actor-critic</h3><div class="eq mono">weight = r + γV(s′) - V(s)</div><p>"Did this one step improve things?"</p><p class="mut">Stepping from a spot worth 6.5 to one worth 8.0 gives +0.9: encouraged without waiting for the shot.</p></div></div>
+<p class="mut">V(s) is the critic's guess for the current state, and V(s′) is its guess for the next one.</p>
+<p>In code, each method is one or two lines:</p><p class="ref">In the notebook: cell 16 and 18</p>
+<pre class="code">adv = G                                       <span class="cm"># REINFORCE</span>
+
+adv = G - val(states).detach()                <span class="cm"># REINFORCE + baseline</span>
+
+target = rew + GAMMA * val(snext) * (1 - dn)  <span class="cm"># actor-critic: reward + guess for next state</span>
+adv    = (target - v).detach()                <span class="cm">#               minus guess for this state</span></pre>
+<h3 style="margin-top:24px">The same actions, weighed three ways</h3>
+<p>Suppose the critic is partly trained and expects 6.5 at 30m, 8.0 at 20m and 9.9 at 10m. These are the weights each method would use:</p>
+<div class="card wrap"><table><tr><th>Action</th><th>REINFORCE</th><th>+ baseline</th><th>Actor-critic</th></tr><tr><td>Closer at 30m</td><td>+8.64</td><td>+2.14</td><td>+0.90</td></tr><tr><td>Closer at 20m</td><td>+9.30</td><td>+1.30</td><td>+1.21</td></tr><tr><td>Shoot at 10m</td><td>+10.00</td><td>+0.10</td><td>+0.10</td></tr><tr><td><b>If it had shot at 30m instead</b></td><td><b>+4.40</b></td><td><b>−2.10</b></td><td><b>−2.10</b></td></tr></table></div>
+<p><b>Look at the last row.</b> Shooting from 30m is the mediocre choice we want the archer to give up. REINFORCE still <i>encourages</i> it, because 4.4 is a positive number. The other two <i>discourage</i> it, because 4.4 is less than the 6.5 they expected. That one difference explains most of what happened in our experiments.</p>
+<p><b>So how do the last two differ?</b> The baseline waits for the episode to finish and uses what really happened. Actor-critic looks only one step ahead and trusts the critic for the rest. That removes the luck of later steps, but if the critic is wrong, the weight is wrong too.</p>
+
+<div class="card ex"><h3>In the support example</h3><p>The assistant guessed at once and the customer rated it 4.4.</p><ul><li><b>REINFORCE:</b> "4.4 points! Guess more often."</li><li><b>With a baseline:</b> "Customers like this usually give 6.5. Guess less often."</li></ul><p>Now it asks a good question instead, and the problem becomes much clearer.</p><ul><li><b>Actor-critic:</b> "We're in a better position than a moment ago. That was a good question." It can say this before the customer has rated anything.</li></ul></div>
+<h2>5. Watch all three learn</h2>
+<p>Each bar shows the policy at one distance. The number on the right is the critic's value, V. A good policy turns blue everywhere except 10m, where it should shoot.</p>
+<p>Try it in this order, and look for these things:</p>
+<ol><li><b>Click "1 episode" a few times.</b> Only the distances the archer visited change. It learns nothing about places it hasn't been.</li><li><b>Click "20 episodes" several times.</b> The critic's value usually becomes accurate at 10m first, because the shot there pays off directly. Good values then spread outwards: 20m learns from 10m, 30m learns from 20m.</li><li><b>Click "1,500 episodes".</b> The bars settle. If REINFORCE stays green at 20m or 30m, it has locked onto shooting early.</li></ol>
+<div class="ctl"><button data-n="1">1 episode</button><button data-n="20">20 episodes</button><button data-n="200">200 episodes</button><button data-n="1500">1,500 episodes</button><button id="rs">Reset</button></div>
+<div class="key"><span style="--k:var(--c0)">Closer</span><span style="--k:var(--c1)">Back</span><span style="--k:var(--c2)">Shoot</span></div>
+<div class="g3" id="agents" style="margin-top:12px"></div>
+<p class="mut">This demo uses small tables instead of neural networks so it runs instantly, and a fairly large learning rate. Its success rates therefore differ from the lab's. Reset and retrain a few times: REINFORCE often gets stuck on shooting early.</p>
+
+<h2>6. Inside the last episode</h2>
+<p>This is the arithmetic behind the update. Pick a method, then run more episodes.</p>
+<div class="ctl" id="pick"></div><div class="card wrap" id="ep"></div>
+
+<h2>7. How the networks are trained, step by step</h2>
+<p>In ordinary deep learning, an <b>epoch</b> is one pass over a fixed dataset. Here there is no dataset: the archer creates its own data by playing. So the unit that repeats is <b>one episode, followed by one update</b>. The lab does this 2,000 times for actor-critic.</p>
+<p>Below are two real networks, learning in your browser. Press <b>Next</b> to walk through one update. The highlighted code is what is running, and the picture shows what it does.</p>
+<div class="ctl"><button id="nb">Back</button><button id="nn">Next</button><button data-t="100">Train 100 episodes</button><button data-t="2000">Train 2,000 episodes</button><button id="nr">Start again</button></div>
+<div class="card" id="nsay" aria-live="polite"></div>
+<div class="nflow"><pre class="code" id="ncode"></pre><div id="nnet"></div></div>
+<div class="g2" style="margin-top:14px"><div class="card wrap"><h3>This episode</h3><div id="ntab"></div></div><div class="card wrap"><h3>What the networks say now</h3><div id="nout"></div></div></div>
+<p class="mut">The code is from cells 6 and 18, slightly shortened. These networks have 5 hidden units so you can see them; the lab's have 64. The lab also skips step 5 for the first 150 episodes.</p>
+<p><b>What about REINFORCE?</b> It skips steps 2 to 4 and uses the return G as the weight in step 5. With a baseline, step 4 trains the value network on G instead of <span class="mono">r + γV(s′)</span>.</p>
+<p>In actor-critic, the two models improve together. A better critic gives the policy more accurate feedback. A better policy reaches better states, which gives the critic better examples to learn from. It also means the critic is never finished: whenever the policy changes, what to expect changes too.</p>
+<p>The weak moment is the start, when the critic knows nothing and its feedback is misleading. That is why the lab lets the critic train alone for the first 150 episodes.</p>
+<p>In the code, <span class="mono">.detach()</span> keeps the two jobs apart. The policy uses the critic's number as a plain fact, so the policy's loss can't change the critic to suit itself.</p>
+
+<h2>8. What happened in the real lab</h2>
+<p>I trained the lab's neural networks 40 times per method. This is how often the archer learned to walk in from every distance:</p>
+<div class="card" id="res"></div>
+<p>This is what successful training looks like. We ask both networks about each distance, before and after:</p>
+<div class="g2"><div><p><b>Before training</b></p><pre class="code out">10m  closer 38%  back 29%  shoot 32%   V = 0.1
+20m  closer 37%  back 30%  shoot 33%   V = 0.1
+30m  closer 36%  back 30%  shoot 33%   V = 0.0
+40m  closer 35%  back 31%  shoot 34%   V = -0.0
+50m  closer 34%  back 32%  shoot 34%   V = -0.1</pre></div><div><p><b>After actor-critic training</b></p><pre class="code out">10m  closer 4%  back 0%  shoot 96%   V = 10.0
+20m  closer 100%  back 0%  shoot 0%   V = 9.4
+30m  closer 100%  back 0%  shoot 0%   V = 8.7
+40m  closer 100%  back 0%  shoot 0%   V = 8.0
+50m  closer 100%  back 0%  shoot 0%   V = 7.4</pre></div></div>
+<p>The policy went from guessing to "walk in, then shoot". The value model went from knowing nothing to predicting the return at each distance. Real output from one run of the lab's code.</p>
+<p><b>Why REINFORCE got stuck.</b> Early on, the archer shoots by chance and earns something positive. That makes shooting more likely, so it shoots more and walks less. Soon it almost never walks, so it never finds out that walking pays better. Each step makes sense by itself, but together they form a trap.</p>
+<p><b>Why the baseline helped.</b> Once the critic expects more than 4.4, shooting early gets a negative weight, which breaks the loop. It still failed 7 times, most likely because the policy had already committed before the critic learned enough.</p>
+<p><b>Why actor-critic was the most reliable.</b> It judges each step by itself, and its critic gets a head start. The lab also gives it more episodes and different learning rates, so the comparison isn't perfectly even.</p>
+
+<div class="card ex"><h3>In the support example</h3><p>The stuck version is an assistant that always guesses. Guessing earns acceptable ratings, so it never tries asking, and never learns that asking earns excellent ones.</p></div>
+<h2>9. What "gradient variance" means</h2>
+<p>The policy learns from samples. Each episode suggests a change, and because episodes involve chance, those suggestions disagree. <b>Gradient variance</b> measures how much they disagree.</p>
+<p>Imagine asking strangers for directions and taking one step after each answer. If the answers mostly agree, you walk straight there. If they point all over the place, you zigzag, even if they are right on average.</p>
+<p>Here is how a baseline calms things down. Say two actions from the same spot earn 8 and 10:</p>
+<div class="card wrap"><table><tr><th></th><th>Earned 8</th><th>Earned 10</th><th>What the policy hears</th></tr><tr><td>Without a baseline</td><td>+8</td><td>+10</td><td>"Do more of both!" Whichever was tried gets a big push.</td></tr><tr><td>With a baseline of 9</td><td>−1</td><td>+1</td><td>"Less of the first, more of the second."</td></tr></table></div>
+<p>The gap between the two actions is 2 in both rows, so the useful information is the same. The baseline removes the large shared part that only added noise.</p>
+<p><b>Low variance alone is not success.</b> A policy that is stuck and completely certain always does the same thing, so its episodes agree perfectly. In one of our runs, that made all three variances show as 0.0. Always read this chart together with the scores.</p>
+
+<div class="card ex"><h3>In the support example</h3><p>Ratings are noisy: one customer is in a good mood, another is not. If every rating is a big positive number, the assistant is pushed hard by each one. Comparing with what is usual for that kind of conversation leaves mostly the part its own choices made.</p></div>
+<h2>10. How this leads to RLHF</h2>
+<p>RLHF uses the same ideas to improve a language model. The model writes an answer one token at a time, and each token is an action. The answer gets one score at the end, just as the archer's big reward comes with the shot. So the same question returns: which of the earlier choices deserve the credit?</p>
+<div class="card wrap"><table><tr><th>Archer</th><th>Language model</th></tr><tr><td>Distance to target</td><td>The prompt and the text so far</td></tr><tr><td>Closer, back or shoot</td><td>The next token</td></tr><tr><td>Score for the shot</td><td>Score from a learned reward model</td></tr><tr><td>Policy network</td><td>The language model itself</td></tr><tr><td>Value network</td><td>A small value head on the language model</td></tr></table></div>
+<p>Two things are new:</p>
+<ul><li><b>The score has to be learned.</b> The archer's points came from a formula, but no formula measures a good answer. So people compare pairs of answers, and a reward model learns to predict which one they prefer. That is Lab A.</li><li><b>The model is kept on a leash.</b> A learned score has blind spots, and a policy will find them. RLHF adds a penalty for drifting too far from the original model. Lab B calculates that penalty, and Lab C shows what goes wrong without it.</li></ul>
+</main><script>
+// ---- Tiny archer: same world and rules as the lab, but tables instead of neural networks
+const GAMMA=.95, DIST=[10,20,30,40,50], ACT=["Closer","Back","Shoot"];
+const shootPay=i=>10-.28*(DIST[i]-10);
+const softmax=z=>{const m=Math.max(...z),e=z.map(x=>Math.exp(x-m)),s=e.reduce((a,b)=>a+b,0);return e.map(x=>x/s)};
+const newAgent=()=>({theta:DIST.map(()=>[0,0,0]),V:DIST.map(()=>0),n:0,curve:[]});
+function playEpisode(ag,start){let i=start??Math.floor(Math.random()*5),t=0,ep=[];
+ while(true){const p=softmax(ag.theta[i]);let u=Math.random(),a=0;while(a<2&&u>p[a]){u-=p[a];a++}
+  t++;if(a===2){ep.push({s:i,a,r:shootPay(i),s2:i,end:true,p:p[a]});break}
+  const j=Math.min(4,Math.max(0,i+(a===0?-1:1)));ep.push({s:i,a,r:-.2,s2:j,end:false,p:p[a]});i=j;if(t>=25)break}
+ return ep}
+function learn(ag,ep,method,lrA=.05,lrC=.1){let G=0;for(let k=ep.length-1;k>=0;k--){G=ep[k].r+GAMMA*G;ep[k].G=G}
+ for(const e of ep){e.v=ag.V[e.s];e.target=method==="ac"?e.r+(e.end?0:GAMMA*ag.V[e.s2]):e.G;e.w=method==="reinforce"?e.G:e.target-e.v}
+ for(const e of ep){const p=softmax(ag.theta[e.s]);for(let b=0;b<3;b++)ag.theta[e.s][b]+=lrA*e.w*((b===e.a?1:0)-p[b]);
+  if(method!=="reinforce")ag.V[e.s]+=lrC*(e.target-ag.V[e.s])}
+ ag.n++;ag.curve.push(ep.reduce((a,e)=>a+e.r,0));return ep}
+const greedy=ag=>{let tot=0;for(let s=0;s<5;s++){let i=s,t=0;while(t++<25){const z=ag.theta[i],a=z.indexOf(Math.max(...z));if(a===2){tot+=shootPay(i);break}tot-=.2;i=Math.min(4,Math.max(0,i+(a===0?-1:1)))}}return tot/5};
+
+const $=i=>document.getElementById(i),C=["var(--c0)","var(--c1)","var(--c2)"],f=(x,d=2)=>(x<0?"−":"")+Math.abs(x).toFixed(d);
+$("field").innerHTML=`<line x1="40" y1="140" x2="860" y2="140" stroke="#5a5a5a" stroke-width="2"/><g fill="none" stroke-width="4"><circle cx="70" cy="105" r="30" stroke="#e76624"/><circle cx="70" cy="105" r="17" stroke="#efefef"/></g><circle cx="70" cy="105" r="6" fill="#e76624"/>`+DIST.map((d,i)=>{const x=200+i*150;return `<circle cx="${x}" cy="140" r="8" fill="#338ced"/><text x="${x}" y="172" text-anchor="middle" class="m">${d}m</text><text x="${x}" y="112" text-anchor="middle" style="font-size:19px;font-weight:600">${f(shootPay(i),1)}</text>`}).join("")+`<text x="500" y="70" text-anchor="middle" class="m">Points for shooting from each distance</text>`;
+const stack=(p,l)=>`<div class="stack" role="img" aria-label="${l}: ${p.map((x,a)=>ACT[a]+" "+Math.round(x*100)+"%").join(", ")}" title="${p.map((x,a)=>ACT[a]+" "+Math.round(x*100)+"%").join(", ")}">${p.map((x,a)=>x<.004?"":`<i style="flex:${x} 1 0;background:${C[a]}"></i>`).join("")}</div>`;
+function one(){const w=+$("w").value,p=softmax([0,1,2].map(b=>w*((b===2?1:0)-1/3)));$("wv").textContent=(w>0?"+":"")+f(w,1);
+$("one").innerHTML=p.map((x,a)=>`<div class="hb"><span>${ACT[a]}</span><i style="width:${x*100}%;background:${C[a]}"></i><span class="num">${Math.round(x*100)}%</span></div>`).join("");
+$("wt").textContent=w>0?"Positive weight: shooting became more likely than its starting 33%.":w<0?"Negative weight: shooting became less likely than its starting 33%.":"Zero weight: nothing was learned from this shot."}
+$("w").oninput=one;one();
+const M=[["reinforce","REINFORCE"],["baseline","REINFORCE + baseline"],["ac","Actor-critic"]],LR=.2;let ag,last,sel="reinforce";
+function reset(){ag={};last={};M.forEach(([k])=>ag[k]=newAgent());draw()}
+function run(n){for(const [k] of M)for(let i=0;i<n;i++)last[k]=learn(ag[k],playEpisode(ag[k]),k,LR);draw()}
+function draw(){$("agents").innerHTML=M.map(([k,name])=>{const a=ag[k],r=a.curve.slice(-100),avg=r.length?r.reduce((x,y)=>x+y,0)/r.length:null,g=greedy(a);
+return `<div class="card"><h3>${name}</h3><div class="row mut"><span></span><span>Policy</span><span class="num">V</span></div>`+DIST.map((d,i)=>`<div class="row"><span class="mut">${d}m</span>${stack(softmax(a.theta[i]),d+"m")}<span class="num">${k==="reinforce"?"none":f(a.V[i],1)}</span></div>`).join("")+`<p>Episodes: ${a.n.toLocaleString()}<br>${avg===null?"Not trained yet":`Average of last ${r.length}: ${f(avg,1)}<br>${a.n<200?"Still learning":g>9?"✓ Walks in, then shoots":"Stuck: doesn't always walk in"}`}</p></div>`}).join("");
+$("pick").innerHTML=M.map(([k,n])=>`<button data-k="${k}" aria-pressed="${k===sel}">${n}</button>`).join("");$("pick").querySelectorAll("button").forEach(b=>b.onclick=()=>{sel=b.dataset.k;draw()});
+const e=last[sel];$("ep").innerHTML=!e?"<p>No episodes yet. Use the buttons in section 5.</p>":`<table><tr><th>Distance</th><th>Action</th><th>Reward r</th>${sel==="ac"?"<th>Target r + γV(s′)</th>":"<th>Return G</th>"}${sel==="reinforce"?"":"<th>Expected V(s)</th>"}<th>Weight</th><th>Effect</th></tr>`+e.slice(0,12).map(x=>`<tr><td>${DIST[x.s]}m</td><td>${ACT[x.a]}</td><td>${f(x.r)}</td><td>${f(x.target)}</td>${sel==="reinforce"?"":`<td>${f(x.v)}</td>`}<td><b>${f(x.w)}</b></td><td>${Math.abs(x.w)<.05?"About the same":x.w>0?"↑ More likely":"↓ Less likely"}</td></tr>`).join("")+"</table>"+(e.length>12?`<p class="mut">First 12 of ${e.length} steps.</p>`:"")}
+document.querySelectorAll("[data-n]").forEach(b=>b.onclick=()=>run(+b.dataset.n));$("rs").onclick=reset;reset();
+$("res").innerHTML=[["REINFORCE",2],["+ baseline",33],["Actor-critic",40]].map(([n,v])=>`<div class="hb" title="${n}: ${v} of 40"><span>${n}</span><i style="width:${v/40*100}%"></i><span class="num">${v} of 40</span></div>`).join("");
+// ---- Small real networks (1 input, 5 hidden tanh units) trained like the lab's actor-critic
+const H=5,rnd=()=>Math.sqrt(-2*Math.log(1-Math.random()))*Math.cos(6.283185*Math.random());
+function mkNet(o){const n=H+H+o*H+o,w=Array.from({length:n},(_,i)=>i<H?rnd()*1.5:i<2*H?rnd()*.7:rnd()*.3);return {o,w,m:w.map(()=>0),v:w.map(()=>0),t:0}}
+function fwd(N,x){const w=N.w,h=[],o=[];for(let j=0;j<H;j++)h[j]=Math.tanh(w[j]*x+w[H+j]);for(let k=0;k<N.o;k++){let s=w[2*H+N.o*H+k];for(let j=0;j<H;j++)s+=w[2*H+k*H+j]*h[j];o[k]=s}return {h,o}}
+function back(N,x,h,d,g){for(let k=0;k<N.o;k++){g[2*H+N.o*H+k]+=d[k];for(let j=0;j<H;j++){g[2*H+k*H+j]+=d[k]*h[j];const q=d[k]*N.w[2*H+k*H+j]*(1-h[j]*h[j]);g[j]+=q*x;g[H+j]+=q}}}
+function adam(N,g,lr){N.t++;N.w=N.w.map((w,i)=>{N.m[i]=.9*N.m[i]+.1*g[i];N.v[i]=.999*N.v[i]+.001*g[i]*g[i];return w-lr*(N.m[i]/(1-.9**N.t))/(Math.sqrt(N.v[i]/(1-.999**N.t))+1e-8)})}
+const X=i=>DIST[i]/50;
+function netEpisode(P){let i=Math.floor(Math.random()*5),t=0,ep=[];while(true){const p=softmax(fwd(P,X(i)).o);let u=Math.random(),a=0;while(a<2&&u>p[a]){u-=p[a];a++}t++;
+ if(a===2){ep.push({s:i,a,r:shootPay(i),s2:i,end:true});break}const j=Math.min(4,Math.max(0,i+(a?1:-1)));ep.push({s:i,a,r:-.2,s2:j,end:false});i=j;if(t>=25)break}return ep}
+function netWeigh(V,ep){for(const e of ep){e.v=fwd(V,X(e.s)).o[0];e.vn=e.end?0:fwd(V,X(e.s2)).o[0];e.target=e.r+(e.end?0:GAMMA*e.vn);e.adv=e.target-e.v}}
+function trainV(V,ep,lr=.03){const g=V.w.map(()=>0);for(const e of ep){const f=fwd(V,X(e.s));back(V,X(e.s),f.h,[-2*e.adv/ep.length],g)}adam(V,g,lr)}
+function trainP(P,ep,lr=.01,ent=.01){const g=P.w.map(()=>0);for(const e of ep){const f=fwd(P,X(e.s)),p=softmax(f.o),en=-p.reduce((a,q)=>a+q*Math.log(q+1e-12),0);
+ back(P,X(e.s),f.h,p.map((q,b)=>(-e.adv*((b===e.a?1:0)-q)+ent*q*(Math.log(q+1e-12)+en))/ep.length),g)}adam(P,g,lr)}
+const netGreedy=P=>DIST.every((_,i)=>{const o=fwd(P,X(i)).o;return o.indexOf(Math.max(...o))===(i?0:2)});
+// ---- Step-through of one training update
+const CODE=[
+["# 1. PLAY one episode with the policy",0],["logits = pol(state)",0],["dist   = Categorical(logits=logits)",0],["action = dist.sample()",0],["logp   = dist.log_prob(action)",0],["",-1],
+["# 2. The critic GUESSES each state's value",1],["v = val(states)",1],["",-1],
+["# 3. COMPARE the guess with what we saw",2],["target = rew + GAMMA * val(snext) * (1 - dn)",2],["adv    = (target - v).detach()",2],["",-1],
+["# 4. Train the VALUE network",3],["vopt.zero_grad()",3],["(target - v).pow(2).mean().backward()",3],["vopt.step()",3],["",-1],
+["# 5. Train the POLICY network",4],["popt.zero_grad()",4],["loss = -(adv * logp).mean() - ent_coef * ent.mean()",4],["loss.backward()",4],["popt.step()",4],["",-1],
+["# 6. REPEAT with the updated networks",5]];
+let nP,nV,ph,E,b4,af,nEp;const cp=N=>({o:N.o,w:[...N.w]});
+function mk(){E=netEpisode(nP);b4={P:cp(nP),V:cp(nV)};netWeigh(nV,E);trainV(nV,E);trainP(nP,E);af={P:cp(nP),V:cp(nV)};nEp++;ph=0}
+function nReset(){nP=mkNet(3);nV=mkNet(1);nEp=0;mk();nDraw()}
+function netSvg(name,N,old,x,labels,on,training,col){const f=fwd(N,x),ys=[25,65,105,145,185],oy=N.o===1?[105]:[45,105,165];let e="";
+ const edge=(x1,y1,x2,y2,i)=>{const d=N.w[i]-old.w[i];let c="#6a6a6a",w=Math.min(4,.5+Math.abs(N.w[i])*1.2);if(training){c=d>0?"#338ced":"#e76624";w=Math.min(5,.6+Math.abs(d)*130)}else if(on)c=col;e+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="${w.toFixed(2)}" opacity="${on?.85:.35}"/>`};
+ ys.forEach((y,j)=>edge(62,105,180,y,j));oy.forEach((y2,k)=>ys.forEach((y,j)=>edge(180,y,295,y2,2*H+k*H+j)));
+ return `<div class="card" style="${on?`border-color:${col}`:"opacity:.55"}"><h3>${name}</h3><svg viewBox="0 0 420 215" role="img" aria-label="${name} network, ${labels(f.o).join(", ")}">${e}<circle cx="62" cy="105" r="20" fill="#191919" stroke="#a8a8a8" stroke-width="2"/><text x="62" y="110" text-anchor="middle">${x*50}m</text>${ys.map((y,j)=>`<circle cx="180" cy="${y}" r="11" fill="${on?col:"#555"}" fill-opacity="${(.15+.85*Math.abs(f.h[j])).toFixed(2)}" stroke="#a8a8a8"/>`).join("")}${oy.map((y,k)=>`<circle cx="295" cy="${y}" r="13" fill="#191919" stroke="${on?col:"#a8a8a8"}" stroke-width="2"/><text x="316" y="${y+5}">${labels(f.o)[k]}</text>`).join("")}</svg></div>`}
+const pct=p=>Math.round(p*100)+"%";
+function nDraw(){const e=E[0],x=X(e.s),P=ph>=4?af.P:b4.P,V=ph>=3?af.V:b4.V;
+ $("ncode").innerHTML=CODE.map(([t,k])=>`<span class="${k===ph?"hl":""}">${t.replace(/</g,"&lt;")||" "}</span>`).join("");
+ $("nnet").innerHTML=netSvg("Policy network",P,b4.P,x,o=>softmax(o).map((q,a)=>ACT[a]+" "+pct(q)),[0,4,5].includes(ph),ph===4,"#338ced")+netSvg("Value network",V,b4.V,x,o=>["V = "+f(o[0])],[1,2,3,5].includes(ph),ph===3,"#00a888");
+ const p0=softmax(fwd(b4.P,x).o)[e.a],p1=softmax(fwd(af.P,x).o)[e.a],v0=fwd(b4.V,x).o[0],v1=fwd(af.V,x).o[0],d=DIST[e.s]+"m";
+ const T=[["Play",`The archer starts at ${d}. The distance goes in on the left, passes through the hidden units, and comes out as three probabilities. It rolled the weighted die and chose <b>${ACT[e.a].toLowerCase()}</b>. The table shows the whole episode. Nothing has been learned yet.`],
+ ["The critic guesses",`The same distances now go through the value network. At ${d} it expects <b>${f(e.v)}</b>.${nEp<30?" It has had little training, so expect poor guesses.":""}`],
+ ["Compare",`At ${d} the target is <b>${f(e.target)}</b>: the reward ${f(e.r,1)}${e.end?", and nothing comes after the shot":`, plus 0.95 × the critic's guess for the next state (${f(e.vn)})`}. The critic had expected ${f(e.v)}, so the advantage is <b>${f(e.adv)}</b>: ${e.adv>0?"better":"worse"} than expected.`],
+ ["Train the value network",`<b>backward()</b> works out how each connection added to the error, and <b>step()</b> nudges them all. Blue connections went up, orange went down, and thicker means a bigger change. At ${d} the guess moved from ${f(v0)} to <b>${f(v1)}</b>.`],
+ ["Train the policy network",`The same two calls, but with a different loss. The advantage tells each action to become more or less likely. At ${d}, the chance of "${ACT[e.a].toLowerCase()}" went from ${(p0*100).toFixed(1)}% to <b>${(p1*100).toFixed(1)}%</b>.${E.length>1?" The update averages over every step in the episode, so one step's push can be outweighed by the others.":""}`],
+ ["Repeat",`One update is done, and it changed very little. That is normal: learning comes from thousands of these. Press "Next" to play a new episode with the updated networks, or train for many at once.`]][ph];
+ $("nsay").innerHTML=`<h3>Episode ${nEp.toLocaleString()}, step ${ph+1} of 6: ${T[0]}</h3><p>${T[1]}</p>`;
+ const R=E.slice(0,8);$("ntab").innerHTML=`<table><tr><th>Distance</th><th>Action</th><th>Reward</th><th>Guess v</th><th>Target</th><th>adv</th><th>Push</th></tr>`+R.map(q=>`<tr><td>${DIST[q.s]}m</td><td>${ACT[q.a]}</td><td>${f(q.r,1)}</td><td>${ph>0?f(q.v):"…"}</td><td>${ph>1?f(q.target):"…"}</td><td>${ph>1?f(q.adv):"…"}</td><td>${ph>3?(q.adv>0?"↑ up":"↓ down"):"…"}</td></tr>`).join("")+`</table>`+(E.length>8?`<p class="mut">First 8 of ${E.length} steps.</p>`:"");
+ $("nout").innerHTML=`<table><tr><th>Distance</th><th>Policy's favourite</th><th>Value V</th></tr>`+DIST.map((dd,i)=>{const q=softmax(fwd(ph>=4?af.P:b4.P,X(i)).o),a=q.indexOf(Math.max(...q));return `<tr><td>${dd}m</td><td>${ACT[a]} (${pct(q[a])})</td><td>${f(fwd(V,X(i)).o[0],1)}</td></tr>`}).join("")+"</table>";
+ $("nb").disabled=ph===0}
+$("nn").onclick=()=>{ph===5?mk():ph++;nDraw()};$("nb").onclick=()=>{if(ph)ph--;nDraw()};$("nr").onclick=nReset;
+document.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{for(let i=0;i<+b.dataset.t;i++)mk();ph=5;nDraw()});nReset();
+</script></body></html>

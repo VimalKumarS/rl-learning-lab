@@ -1,0 +1,16 @@
+# Environments
+.venv/
+__pycache__/
+
+# Notebook and OS files
+.ipynb_checkpoints/
+.DS_Store
+
+# Trained models (hundreds of MB; GitHub rejects files over 100 MB)
+rm/
+*.safetensors
+*.bin
+*.pt
+
+# Secrets
+.env

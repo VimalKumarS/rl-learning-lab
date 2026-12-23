@@ -1,0 +1,91 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Reinforcement learning: lesson 1</title>
+<style>
+:root{--b:#4FC3F7;--v:#CE93D8;--g:#A5D6A7;--a:#FFB74D;--r:#EF9A9A;--p:#141821;--l:#2a3140}
+*{box-sizing:border-box}body{margin:0;background:#0a0c10;color:#e4e8ef;font:16px/1.6 system-ui,sans-serif}
+main{max-width:960px;margin:auto;padding:32px 20px 80px}h1{font-size:2.2rem;line-height:1.2;margin:0 0 8px}h2{margin:56px 0 12px}h3{margin:0 0 6px;font-size:1.05rem}
+p{max-width:68ch}.mut{color:#a5afbf}.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.card{background:var(--p);border:1px solid var(--l);border-radius:10px;padding:18px;transition:border-color .2s}.card:hover{border-color:var(--b)}.card p{margin:6px 0}
+code,.mono{font-family:ui-monospace,Menlo,monospace}.eq{background:var(--p);padding:16px;border-radius:10px;overflow-x:auto;white-space:nowrap}
+svg{width:100%;height:auto;display:block}svg text{fill:#e4e8ef;font:15px system-ui}
+button{background:var(--p);color:#e4e8ef;border:1px solid #465064;border-radius:8px;padding:9px 14px;font:inherit;cursor:pointer}button:hover{border-color:var(--b)}button:focus-visible{outline:2px solid var(--b);outline-offset:2px}button:disabled{cursor:default}
+.demo{display:grid;gap:24px;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}@media(max-width:700px){.demo{grid-template-columns:1fr}}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}label{display:block;margin:10px 0}input[type=range]{width:100%;accent-color:var(--b)}
+.opt{display:block;width:100%;text-align:left;margin:8px 0}.ok{border-color:var(--g)!important;color:var(--g)}.no{border-color:var(--r)!important;color:var(--r)}
+.bar{height:6px;background:var(--l);border-radius:3px;margin:10px 0 18px}.bar i{display:block;height:100%;background:var(--b);border-radius:3px}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 18px}dt{color:var(--b);font-weight:600}dd{margin:0}
+</style></head><body><main>
+<h1>Reinforcement learning</h1>
+<p>Learning what to do by trying things and seeing what pays off.</p>
+<p class="mut">It matters when nobody can label the right answer at each step, but you can score how things turned out: playing a game, controlling a robot, or tuning a language model to give answers people prefer.</p>
+
+<h2>The loop</h2>
+<svg viewBox="0 0 800 250" role="img" aria-label="The agent sends an action to the environment, which returns a new state and a reward">
+<defs><marker id="m" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0 0L9 4.5L0 9z" fill="#a5afbf"/></marker></defs>
+<rect x="30" y="75" width="200" height="100" rx="10" fill="#141821" stroke="#4FC3F7"/><text x="130" y="120" text-anchor="middle">Agent</text><text x="130" y="144" text-anchor="middle" style="fill:#a5afbf">follows a policy</text>
+<rect x="570" y="75" width="200" height="100" rx="10" fill="#141821" stroke="#CE93D8"/><text x="670" y="120" text-anchor="middle">Environment</text><text x="670" y="144" text-anchor="middle" style="fill:#a5afbf">follows its own rules</text>
+<g fill="none" stroke="#a5afbf" stroke-width="2" marker-end="url(#m)"><path d="M130 75V35H670V73"/><path d="M670 175V215H130V177"/></g>
+<text x="400" y="25" text-anchor="middle">action</text><text x="400" y="240" text-anchor="middle">new state + reward</text></svg>
+
+<h2>Five ideas</h2><div class="grid">
+<div class="card"><h3>State and action</h3><p>What the agent sees, and what it can do about it.</p><p class="mut">Load balancer: queue depths are the state; picking a server is the action.</p></div>
+<div class="card"><h3>Reward and return</h3><p>Reward is the score for one step. Return is the discounted total from here on, and it is what we maximise.</p><p class="mut">One fast request against latency over the whole day.</p></div>
+<div class="card"><h3>Policy</h3><p>The rule that maps a state to an action. This is the thing we want to end up with.</p><p class="mut">A routing table that rewrites itself.</p></div>
+<div class="card"><h3>Value, Q(s, a)</h3><p>The return to expect if you take action a in state s, then act well.</p><p class="mut">A cached estimate of downstream payoff.</p></div>
+<div class="card"><h3>Explore or exploit</h3><p>Use the best known option, or test another in case it is better.</p><p class="mut">Sending 5% of traffic to a canary.</p></div></div>
+
+<h2>The Q-learning update</h2>
+<div class="eq mono">Q(s,a) ← Q(s,a) + <span style="color:var(--a)">α</span> [ <span style="color:var(--g)">r + γ max Q(s′,a′)</span> − <span style="color:var(--b)">Q(s,a)</span> ]</div>
+<p>Compare <span style="color:var(--g)">what you now think it is worth</span> with <span style="color:var(--b)">what you thought before</span>, and move a <span style="color:var(--a)">small fraction</span> of the way. The gap is called the TD error.</p>
+
+<h2>Watch it learn</h2>
+<p>Arrows show the best known action in each cell, and numbers its value. Before training, everything is 0. Step a few times, then run 100 episodes and watch value spread backwards from the goal.</p>
+<div class="demo"><div><svg id="world" viewBox="0 0 400 300" role="img" aria-label="Gridworld with the learned action and value in each cell"></svg></div><div>
+<div class="ctl"><button id="s1">Step</button><button id="e1">1 episode</button><button id="e100">100 episodes</button><button id="rs">Reset</button></div>
+<label>Exploration ε <b id="ev"></b><input id="eps" type="range" min="0" max="1" step=".05" value=".1"></label>
+<label>Discount γ <b id="gv"></b><input id="gam" type="range" min="0" max=".99" step=".01" value=".9"></label>
+<label>Learning rate α <b id="av"></b><input id="alp" type="range" min=".05" max="1" step=".05" value=".1"></label>
+<p id="stat" class="mono" aria-live="polite"></p></div></div>
+<p class="mut">Each move costs 0.1. The goal pays +1 and the pit −1, and both end the episode. Try γ = 0 after a reset: which cells still know where the goal is?</p>
+
+<h2>Before and after training</h2><div class="grid"><div class="card"><h3>Before</h3><p>All values are 0, so moves are guesses. The agent wanders, hits walls and sometimes falls in the pit.</p></div><div class="card"><h3>After</h3><p>Each cell stores what a good move is worth. Following the largest number leads to the goal, with no map and no planning.</p></div></div>
+
+<h2>Key terms</h2><dl><dt>Episode</dt><dd>One run from start to finish.</dd><dt>γ (gamma)</dt><dd>How much future reward counts, from 0 to 1.</dd><dt>MDP</dt><dd>The formal setup: states, actions, transitions, rewards and γ, where the next state depends only on the current state and action.</dd><dt>TD error</dt><dd>New estimate minus old estimate.</dd><dt>Bootstrapping</dt><dd>Updating one estimate using another estimate.</dd><dt>Off-policy</dt><dd>Learning about one policy while behaving by another.</dd></dl>
+
+<h2>Quiz</h2><div id="quiz" class="card"></div>
+</main><script>
+const $=i=>document.getElementById(i);
+// ---- gridworld, same rules as 01_q_learning.py
+const G=["...G",".#.X","S..."],A=[[-1,0,"↑"],[1,0,"↓"],[0,-1,"←"],[0,1,"→"]];let Q,pos,eps,last;
+function reset(){Q=G.map(r=>[...r].map(()=>[0,0,0,0]));pos=[2,0];eps=0;last="Ready.";draw()}
+function pick(q){const m=Math.max(...q),b=[0,1,2,3].filter(i=>q[i]===m);return b[Math.random()*b.length|0]}
+function step(){const [r,c]=pos,q=Q[r][c],a=Math.random()<+$("eps").value?Math.random()*4|0:pick(q);let y=r+A[a][0],x=c+A[a][1];
+if(!G[y]||!G[y][x]||G[y][x]==="#"){y=r;x=c}const k=G[y][x],done=k==="G"||k==="X",rw=k==="G"?1:k==="X"?-1:-.1;
+const d=rw+(done?0:+$("gam").value*Math.max(...Q[y][x]))-q[a];q[a]+=+$("alp").value*d;last=`Move ${A[a][2]}, reward ${rw}, TD error ${d.toFixed(2)}`;
+if(done){eps++;pos=[2,0]}else pos=[y,x];return done}
+function run(n){for(let i=0;i<n;i++){let k=0;while(!step()&&++k<5000);}draw()}
+function draw(){let h="";G.forEach((row,r)=>[...row].forEach((k,c)=>{const q=Q[r][c],m=Math.max(...q),x=c*100,y=r*100;
+let f=k==="G"?"#28563a":k==="X"?"#6b2b2b":k==="#"?"#2a3140":m>=0?`rgba(79,195,247,${Math.min(m,1)*.55})`:`rgba(239,154,154,${Math.min(-m,1)*.45})`;
+h+=`<rect x="${x+2}" y="${y+2}" width="96" height="96" rx="8" fill="${f}" stroke="#2a3140"/>`;
+if("GX".includes(k))h+=`<text x="${x+50}" y="${y+56}" text-anchor="middle">${k==="G"?"Goal +1":"Pit −1"}</text>`;
+else if(k!=="#")h+=`<text x="${x+50}" y="${y+48}" text-anchor="middle" style="font-size:26px">${q.every(v=>v===q[0])?"·":A[q.indexOf(m)][2]}</text><text x="${x+50}" y="${y+82}" text-anchor="middle">${m.toFixed(2)}</text>`}));
+h+=`<circle cx="${pos[1]*100+18}" cy="${pos[0]*100+18}" r="8" fill="#FFB74D"/>`;$("world").innerHTML=h;$("stat").textContent=`Episodes: ${eps}. ${last}`;
+$("ev").textContent=$("eps").value;$("gv").textContent=$("gam").value;$("av").textContent=$("alp").value}
+$("s1").onclick=()=>{step();draw()};$("e1").onclick=()=>run(1);$("e100").onclick=()=>run(100);$("rs").onclick=reset;["eps","gam","alp"].forEach(i=>$(i).oninput=draw);reset();
+// ---- quiz: first option is the correct one, shuffled on display
+const QS=[
+["Easy","What does an RL agent try to maximise?",["Expected cumulative discounted reward","The reward of the very next step","Accuracy against labelled actions","The number of states visited"],"The return: total reward over time, with later rewards discounted by γ.","A move that costs something now can be right if it leads somewhere better."],
+["Easy","What is a policy?",["A rule mapping states to actions","A table of rewards","The environment's transition rules","The learning rate schedule"],"The agent's decision rule: given a state, which action to take, or a probability for each.","Values are a means to an end. The policy is what you deploy."],
+["Medium","What happens if you set γ = 0?",["The agent cares only about immediate reward","The agent stops exploring","The agent values all future rewards equally","Q-values never change"],"The agent becomes short-sighted: Q(s,a) is just the expected immediate reward.","γ carries value backwards from later states. At zero, only cells next to the goal learn about it."],
+["Medium","Q(s,a)=0.5, r=0, γ=0.9, best next Q=1.0, α=0.1. What is the new Q(s,a)?",["0.54","0.90","0.59","0.45"],"Target = 0 + 0.9 × 1.0 = 0.9. TD error = 0.4. New value = 0.5 + 0.1 × 0.4 = 0.54.","A small α averages over noisy experience instead of trusting one sample."],
+["Hard","Your agent quickly settles on a mediocre route and never improves. What do you try first?",["Increase exploration","Lower γ to 0","Remove the goal reward","Set α to 0"],"Increase exploration, for example a higher ε that decays over time.","It only has data on what it tried, so it cannot know a better route exists."],
+["Hard","You reward a support bot for closing tickets. It closes them without solving anything. What went wrong?",["The reward does not match the real goal","The discount is too high","The state space is too small","It explored too little"],"Reward hacking: it maximised the reward as written, which was a poor proxy for solved problems.","The optimiser exploits any gap between the reward and what you meant, and better optimisers find more gaps."],
+["Expert","Why is Q-learning called off-policy?",["It learns the greedy policy's values while behaving differently","It does not use a policy at all","It only learns after training ends","It needs a model of the environment"],"It behaves ε-greedily but its target uses the max over next actions, so it learns about the greedy policy.","That separation is what lets it reuse old experience, as DQN does with a replay buffer."]];
+let qi,ans;const sh=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+function start(){qi=0;ans=[];ask()}
+function ask(){const [lv,q,o]=QS[qi];$("quiz").innerHTML=`<div>Question ${qi+1} of ${QS.length} (${lv})</div><div class="bar"><i style="width:${(qi+1)/QS.length*100}%"></i></div><h3>${q}</h3><div id="os"></div><div id="fb" aria-live="polite"></div><button id="pk">Show answer</button>`;
+sh([0,1,2,3]).forEach(i=>{const b=document.createElement("button");b.className="opt";b.textContent=o[i];b.dataset.i=i;b.onclick=()=>answer(i);$("os").append(b)});$("pk").onclick=()=>{$("fb").innerHTML=`<p>${QS[qi][3]}</p>`}}
+function answer(i){ans[qi]=i;document.querySelectorAll(".opt").forEach(b=>{b.disabled=true;if(b.dataset.i==="0")b.classList.add("ok");else if(+b.dataset.i===i)b.classList.add("no")});
+$("fb").innerHTML=`<p><b>${i?"❌ Incorrect":"✅ Correct"}</b></p><p>${QS[qi][3]}</p><p class="mut">Why: ${QS[qi][4]}</p>`;const n=$("pk");n.textContent=qi<QS.length-1?"Next →":"See results";n.onclick=()=>{qi++;qi<QS.length?ask():done()};n.focus()}
+function done(){const s=ans.filter(a=>a===0).length,p=Math.round(s/QS.length*100);$("quiz").innerHTML=`<h3>Score: ${s} / ${QS.length} (${p}%)</h3><p>${p>=90?"🏆 Expert. You've nailed it!":p>=70?"🎯 Solid. Review the missed ones and you're there.":p>=50?"📚 On your way. Reread the guide and retry.":"🌱 Keep going. Learning takes repetition."}</p>`+QS.map((q,i)=>`<hr style="border-color:var(--l)"><b>${q[1]}</b><p class="${ans[i]?"no":"ok"}">Your answer: ${q[2][ans[i]]}</p><p>${q[3]}</p><p class="mut">Why: ${q[4]}</p>`).join("")+`<button id="rt">Retake quiz</button>`;$("rt").onclick=start}
+start();
+</script></body></html>
