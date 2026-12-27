@@ -1,0 +1,169 @@
+[
+{
+"id": "intro",
+"title": "Learning from right and wrong",
+"beats": [
+"Here's a puzzle. Use the numbers 4, 15 and 16, once each, to make 79.",
+"You'd probably try a few things. 15 times 4, plus 16, is 76. Close, but no. 16 times 4, plus 15, is 79. Got it!",
+"A small language model doesn't do that. It writes one quick guess, and it's usually wrong. The model in this lab starts by solving only about 6 percent of these puzzles.",
+"We're going to teach it to try, check, and try again. We'll never show it a worked solution. We'll only tell it: right, or wrong. The method is called GRPO."
+]
+},
+{
+"id": "map",
+"title": "What GRPO means",
+"beats": [
+"GRPO stands for Group Relative Policy Optimization. Let's take the words one at a time. The policy is just the model we're training.",
+"Group means the model tries the same puzzle several times. In this lab, 8 times.",
+"Relative means each try is compared with its own group. And optimization means we change the model, so that better tries become more likely.",
+"So one training step has four parts. Write, check, compare, and update. Then we repeat, with new puzzles. We'll take these parts one by one."
+]
+},
+{
+"id": "tokens",
+"title": "Write: how a try is made",
+"beats": [
+"The model writes in small pieces of text, called tokens. To choose the next one, it gives every possible token a score. These scores are called logits.",
+"A function called softmax turns the scores into probabilities. Raise the number e to the power of each score, then divide by the total. Here, a score of 1 becomes 2.72. Divided by 11.11, that's about 24 percent.",
+"During training, we pick at random, using those probabilities. About two times in three, we'd get the top token. But about a quarter of the time, we'd get the second one. That's why 8 tries at the same puzzle come out different.",
+"We need those differences. If all 8 tries were identical, there'd be nothing to compare."
+]
+},
+{
+"id": "reward",
+"title": "Check: the reward",
+"beats": [
+"When a try is finished, we need to know if it's right. Here, a simple program can tell us. We call it the checker. It reads the text between the answer tags, and works out its value.",
+"The answer must use every number exactly once, and hit the target. 16 times 4, plus 15, passes. 15 times 4, plus 16, gives 76, so it fails. Writing just 79 fails too, because it doesn't use the numbers.",
+"The reward is 1 if the puzzle is solved, and 0 for everything else. That's the first to-do in the notebook, and it's a single line.",
+"In the Socratic tutor lab, we had to train a grader to score the replies. Here the rule is exact, so we don't need one."
+]
+},
+{
+"id": "group",
+"title": "Compare: the group advantage",
+"beats": [
+"Now the heart of GRPO. Here are 8 tries at our puzzle. Two are right, and six are wrong. How good was each try, compared with the group?",
+"Step one: the average. Add up the rewards, and divide by 8. 2 divided by 8 is 0.25. That's what we'd expect from a typical try.",
+"Step two: subtract the average from each reward. A correct try is 0.75 above it. A wrong try is 0.25 below.",
+"Step three: the spread, also called the standard deviation. Square each difference, average the squares, and take the square root. That gives 0.433.",
+"Step four: divide each difference by the spread. 0.75 divided by 0.433 is plus 1.73. Minus 0.25 divided by 0.433 is minus 0.58. These are the advantages.",
+"Plus means: do more of this. Minus means: do less of this. And they always balance. The two big pushes up are exactly as strong as the six small pushes down.",
+"In code, it's three lines. The tiny number at the end, called epsilon, avoids dividing by zero when the spread is zero."
+]
+},
+{
+"id": "cases",
+"title": "When does a group teach?",
+"beats": [
+"The advantage depends on how the whole group did. If only 1 try in 8 is right, that try gets plus 2.65. A rare success gets a big push. If half are right, it's plus 1 and minus 1.",
+"But if all 8 are right, each one equals the average, so every advantage is zero. And if all 8 are wrong, it's also zero. The group teaches nothing.",
+"That's a real problem early on. Suppose each try has a 6 percent chance of being right. Then the chance that all 8 are wrong is 0.94 to the power 8. That's about 61 percent.",
+"So early on, a lot of the work can teach nothing. The notebook tracks this as mixed groups: the share of groups where the tries disagree."
+]
+},
+{
+"id": "ppo",
+"title": "No value model needed",
+"beats": [
+"If you've seen PPO, you may wonder where the value model went. PPO trains a second model to predict what reward to expect. GRPO just uses the average of the group.",
+"That changes the advantage too. In PPO, each token gets its own. In GRPO, every token in a try shares the same one.",
+"That's simple, but it's crude. In a wrong try, the good steps get pushed down together with the bad ones. The hope is that, over many tries, steps that often lead to right answers come out ahead.",
+"So we avoid training a value model. The price is writing many tries for every puzzle."
+]
+},
+{
+"id": "push",
+"title": "Update: what happens to one token",
+"beats": [
+"What does an advantage do to the model? Let's zoom in on one token. After getting 76, the model could write So, and give its answer. Or it could write Try, and look for another way.",
+"In one try, it picked Try, and ended with the right answer. The advantage is plus 1.73. This formula tells us how to change each score. The token it picked goes up, and the others go down.",
+"Let's use a step size of 0.5. The score for Try rises from 1 to 1.65. Its probability goes from 24 percent to 51 percent.",
+"In another try, it picked So, and got the puzzle wrong. The advantage is minus 0.58. So the probability of So falls, from 67 percent to 63 percent. It's a smaller push.",
+"Real training doesn't set the scores directly. It changes the model's weights, so that the scores shift. And we used a huge step, to make it easy to see. But this is how a habit, like trying again, can grow."
+]
+},
+{
+"id": "logp",
+"title": "Log probabilities",
+"beats": [
+"To do this for real, we need one number for every token the model wrote: how likely it was. Say a short try has three tokens, with probabilities 0.5, 0.4 and 0.9.",
+"We store the logarithm of each probability instead. The log of 1 is 0. The smaller the probability, the more negative its log. So 0.4 becomes minus 0.92.",
+"Why logs? The chance of the whole try is the three probabilities multiplied together. For hundreds of tokens, that can become too tiny for a computer to store. With logs, we add instead of multiply.",
+"In code, the model gives a list of scores at each position. This line picks out the log probability of the token that was actually written. Cross entropy is minus the log probability, so we flip the sign."
+]
+},
+{
+"id": "mask",
+"title": "Which tokens count?",
+"beats": [
+"The tries are written side by side, and some are longer than others. The short ones are filled up with padding, so every row has the same length. The model didn't choose the padding, so we mustn't train on it.",
+"But the stop token does count. Deciding when to stop is one of the model's choices.",
+"Here's the trick. Mark every stop or padding token with a 1. Keep a running total. Then subtract the mark itself. Now we know how many stops came before each token.",
+"If that number is zero, the token counts. So we keep everything up to, and including, the first stop. This is to-do number three."
+]
+},
+{
+"id": "loss",
+"title": "The loss, step by step",
+"beats": [
+"Training needs one number to make smaller. That's the loss. It starts with the ratio: the new probability of a token, divided by its old probability. Old means: when the try was written.",
+"In code, we subtract the logs, then take the exponential. It's the same as dividing. If a token goes from 0.4 to 0.6, the ratio is 1.5. If nothing has changed, the ratio is 1.",
+"The gain is the ratio times the advantage. The loss is minus the gain, because training makes the loss smaller, and we want the gain to get bigger.",
+"Then we average over the tokens in the try. At the first update, every ratio is 1. So a correct try has a loss of minus 1.73, and a wrong one has plus 0.58.",
+"Here's a surprise. Add up the whole group, and the loss is zero. Does that mean nothing is learned? No. Training follows the slope of the loss, not its value. And the slope still says: raise the correct tries, and lower the wrong ones."
+]
+},
+{
+"id": "clip",
+"title": "The clip: a speed limit",
+"beats": [
+"If we use the same tries for several updates, the model could move too far from the one that wrote them. So GRPO uses the same clip as PPO. We also work out the gain with the ratio held between 0.8 and 1.2. Then we take the smaller gain.",
+"Here's a correct try, from the notebook's own test. Token one has a ratio of 1.5. Without the clip, the gain is 2.60. With it, 2.08. We take 2.08. Token two has a ratio of 1, so its gain is 1.73. The third token is padding, so we skip it. The average gain is 1.90, so the loss is minus 1.90.",
+"Now a wrong try, with an advantage of minus 0.58. Token one became more likely, which is the wrong direction. The two gains are minus 0.87, and minus 0.70. The smaller one is minus 0.87. So this mistake gets its full penalty. The loss is plus 0.68.",
+"Here's the full function. Work out the ratio. Take the smaller gain. Leave out the padding, average over the tokens, and flip the sign.",
+"One detail about this lab. By default, each batch of tries is used for just one update. So the ratio is always 1, and the clip never switches on. It matters only if you raise the setting called epochs."
+]
+},
+{
+"id": "step",
+"title": "One full training step",
+"beats": [
+"Let's put it all together. Pick 8 puzzles, and write 8 tries for each. That's 64 tries. Check them all, and compute the advantages, group by group.",
+"Skip the tries with an advantage of zero. For the rest, compute the loss. Add the losses up, and divide by 64.",
+"Then the computer works out how each trainable number should move to lower the loss. That's called the gradient. We cap its overall size at 1, and take one small step.",
+"Only small add-on weights, called LoRA, are trained. The original weights stay frozen. A second copy of the model does the writing, because that's faster. After each update, it receives the new weights.",
+"Then we do it all again, 150 times, with freshly made puzzles."
+]
+},
+{
+"id": "learn",
+"title": "What happened in training",
+"beats": [
+"Here's what the course saw in one of its runs. At the start, the model makes one guess, in 12 words: 4 times, 15 minus 16. That's minus 4, nowhere near 79.",
+"At step 50, it writes 264 words, but it mostly repeats the same wrong line. In training, 59 percent of its tries run out of room.",
+"At step 100, it searches. It gets 76, and writes: Oops, let's try another approach. In the end, it finds 16 times 4, plus 15. Nobody showed it this habit. It was only rewarded for the right answer.",
+"At step 150, it gets stuck on this puzzle again. So the last step isn't always the best one. That's why the notebook keeps the best version it has seen.",
+"Luck matters too. Two runs with the same settings, but different random seeds, peaked at 62 percent and 43 percent. On the hidden exam, they scored 51 and 38."
+]
+},
+{
+"id": "limits",
+"title": "What can go wrong",
+"beats": [
+"The most common failure is collapse. The model finds a short guess that's sometimes right. The tries in each group start to agree, the advantages go to zero, and learning stops.",
+"One idea for quiet groups comes from a method called DAPO. Write extra groups, and train on the ones that disagree. The course tried it once here. It climbed fast, and then collapsed anyway.",
+"Length is another issue. We average over the tokens in each try. So in a wrong try of 400 tokens, each token gets a push 10 times smaller than in one of 40 tokens. Long wrong answers get off lightly. A version called Dr. GRPO changes this averaging.",
+"And the original GRPO method also has a penalty for drifting too far from a reference model. This lab leaves that out."
+]
+},
+{
+"id": "recap",
+"title": "The whole method in one minute",
+"beats": [
+"Write: 8 tries at each puzzle. Check: 1 for right, 0 for wrong. Compare: subtract the group's average, and divide by the spread. Update: make the better tries more likely, and the worse ones less likely.",
+"The advantage says which way to push, and how hard. The loss turns that into a change in the model.",
+"Now open the notebook, and fill in the five to-dos. You've seen the idea behind every one."
+]
+}
+]

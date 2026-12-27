@@ -1,0 +1,200 @@
+[
+ {
+  "id": "intro",
+  "title": "Teach, don't tell",
+  "beats": [
+   "A student asks a small AI tutor: why do recurrent neural networks struggle with long sequences?",
+   "A normal model dumps the whole answer. The student reads it, and does very little thinking.",
+   "A Socratic tutor gives a hint, and asks a question. Now the student does the thinking.",
+   "In this lab, we train a small model, called Qwen, to move from the first style to the second. We'll follow the numbers from start to finish, with the code beside them."
+  ]
+ },
+ {
+  "id": "map",
+  "title": "The whole lab on one page",
+  "beats": [
+   "There are two stages. In stage A, we train a grader. It reads a reply, and gives it a score.",
+   "In stage B, we train the tutor. It writes replies, the grader scores them, and a method called PPO makes the better ones more likely.",
+   "Stage B uses four models. The tutor writes. The reference is the original tutor, which never changes. The grader scores. And the value model predicts the score in advance.",
+   "Only two of them learn in stage B: the tutor, and the value model. If you get lost later, come back to this picture."
+  ]
+ },
+ {
+  "id": "data",
+  "title": "The data: two answers to every question",
+  "beats": [
+   "We have 1,220 training questions. A larger model answered each one twice: once as a Socratic tutor, and once as an answer dumper. We call these replies chosen, and rejected.",
+   "Each question also comes with keyphrases that would give the answer away. If a reply contains one, we say it leaks.",
+   "The leak rate is the number of replies that leak, divided by the number of replies. That's the first to-do in the notebook.",
+   "In this data, none of the chosen replies leak, but 77 percent of the rejected ones do. By default, we use this rule to check the tutor, not to train it."
+  ]
+ },
+ {
+  "id": "rm",
+  "title": "Stage A: build the grader",
+  "beats": [
+   "The grader starts as the same Qwen model. We remove the part that predicts the next word, and add one small layer that gives a single number.",
+   "The question and the reply go in together. At the last token, Qwen has a list of 896 numbers that describe the text. The new layer combines them into one score.",
+   "We don't retrain the whole model. A method called LoRA freezes the original weights, and trains small add-on pieces instead. Here, that's less than 2 percent of the model.",
+   "A pair is two separate texts, so we get two scores. The grader never sees the two replies side by side. The scores only meet in the loss."
+  ]
+ },
+ {
+  "id": "bt",
+  "title": "The Bradley-Terry loss",
+  "beats": [
+   "Nobody can say that a reply deserves exactly 7.5 points. But we do know which of the two replies is better. So we compare the two scores.",
+   "Subtract the rejected score from the chosen score. That's the gap. Then a function called sigmoid squeezes the gap into a number between 0 and 1. We read it as a probability: the chance that the chosen reply wins.",
+   "Next, the loss. A loss is a number that training tries to make smaller. Here, it's minus the log of that probability. If the grader is confident and right, the loss is close to zero. If it's confident and wrong, the loss is large.",
+   "Here are the lab's numbers. Before training, 0.1 minus 0.5 is a gap of minus 0.4. The probability is 0.40, and the loss is 0.91.",
+   "After training, the scores are 1.2 and minus 0.3, so the gap is 1.5. The probability is 0.82, and the loss drops to 0.20.",
+   "In code, it's one line. The mean at the end averages the loss over all the pairs in the batch."
+  ]
+ },
+ {
+  "id": "short",
+  "title": "What did the grader really learn?",
+  "beats": [
+   "In our run, the loss fell from 1.74 to 0.06. From step 10 onwards, every batch it printed was ranked correctly.",
+   "That sounds perfect. But let's look at some new replies, scored in the course's own run. The Socratic reply gets plus 2.2. Good.",
+   "A friendly but useless reply gets plus 1.4. A rude one gets plus 1.2. And a full, correct explanation gets only plus 0.3.",
+   "Why? In the training data, the longest chosen reply has 528 characters, and the shortest rejected one has 641. So length alone gives the answer away. The grader mostly learned that short is good. Remember that. It will matter at the end."
+  ]
+ },
+ {
+  "id": "roll",
+  "title": "Stage B: the tutor writes a reply",
+  "beats": [
+   "Now the tutor writes. At each step, it gives every possible next token a probability. A token is a word, or a piece of one.",
+   "During training, we don't always take the most likely token. We sample, so less likely tokens get a chance too. That's how the tutor discovers new replies.",
+   "Suppose it writes these four tokens: what, pulls, it, down. For each one, we save the probability of the token it actually wrote.",
+   "Then we show the same tokens to the reference model, and ask how likely it finds them. In code, we store these as log probabilities."
+  ]
+ },
+ {
+  "id": "reward",
+  "title": "A reward for every token",
+  "beats": [
+   "The grader gives this reply a score of plus 2. But that's one number for four tokens, and we need a reward for each token.",
+   "First comes the leash. If the tutor likes a token more than the reference does, that token pays a small cost. This helps stop the tutor from drifting into strange text that fools the grader. Beta sets how strict the leash is. In this example, it's 0.2.",
+   "The log of a ratio is zero when both numbers are equal, and positive when the top one is bigger. Take token two. The tutor says 0.45, and the reference says 0.30. The log of 0.45 over 0.30 is 0.405. Times minus 0.2, that's minus 0.08.",
+   "Then we add the grader's score, but only to the last token, because the grader judges the finished reply. So token four gets 2, minus 0.11, which is 1.89.",
+   "In code, the first line charges the leash. The next lines find the last real token in each reply, and add the score there. The mask is 1 for real tokens, and 0 for padding."
+  ]
+ },
+ {
+  "id": "why",
+  "title": "Why do we need a value model?",
+  "beats": [
+   "Look at those rewards. Almost everything sits on the last token. Token one gets zero, even though it started the whole reply.",
+   "And there's a second problem. Is a score of plus 2 good? If this tutor usually gets minus 1, it's great. If it usually gets plus 3, it's disappointing.",
+   "So a score means little until we know what to expect. That's the job of the value model. It predicts the reward that is still to come.",
+   "Then we compare. What happened, minus what was expected, is called the advantage. If it's positive, do more of this. If it's negative, do less."
+  ]
+ },
+ {
+  "id": "value",
+  "title": "The value model, token by token",
+  "beats": [
+   "The value model is a second copy of Qwen, with its own small output layer. It never writes a word. It only predicts.",
+   "Before each token, it looks at the text so far, and predicts the reward still to come. With only the question, it says 1.50. After the first token, 1.60. Then 1.85. Then 1.95.",
+   "There's only one output layer, but it's applied at every position. So we get one number for every token. The grader keeps only the last position. The value model keeps them all.",
+   "When training starts, its guesses are close to zero, and not very useful. They improve as it sees more replies."
+  ]
+ },
+ {
+  "id": "delta",
+  "title": "GAE, step 1: the surprise",
+  "beats": [
+   "Now, at each token, we can ask: did things turn out better or worse than expected? We'll call this the surprise. Its symbol is delta.",
+   "Delta is the reward now, plus the next prediction, minus the current prediction. Gamma can shrink future rewards. In this lab it's 1, so nothing is shrunk.",
+   "Token one. The reward is 0, and the prediction rose from 1.50 to 1.60. So delta is plus 0.10.",
+   "Token two. Minus 0.08, plus 1.85, minus 1.60, is plus 0.17. Its own reward was negative, but it made the outlook better.",
+   "Token three gives plus 0.08. At token four the reply ends, so there is no next prediction. 1.89 minus 1.95 is minus 0.06."
+  ]
+ },
+ {
+  "id": "gae",
+  "title": "GAE, step 2: pass the credit back",
+  "beats": [
+   "A token should also get credit for what it led to. So we start at the end, and add up the surprises, moving backwards.",
+   "The advantage of a token is its own surprise, plus gamma times lambda, times the advantage of the next token. With both set to 1, it's simply a running sum.",
+   "Token four is minus 0.06. Add token three's surprise, and we get 0.03. Add token two's, and we get 0.20. Add token one's, and we get 0.30.",
+   "So token one, which had a reward of zero, now gets the most credit. That is what GAE does.",
+   "Lambda decides how far the credit travels. At 1, it uses all the real rewards that followed. At 0, it looks one step ahead, and trusts the value model for the rest. In training, the lab uses 0.95.",
+   "The code does exactly this. It loops backwards, computes delta, adds the running total, and saves the result."
+  ]
+ },
+ {
+  "id": "two",
+  "title": "Two models, two losses",
+  "beats": [
+   "The advantages now train two models, in two different ways.",
+   "The value model has a target, called the return. It's the old prediction, plus the advantage. For token one, 1.50 plus 0.30 is 1.80.",
+   "Its loss is half of the squared error. Before rounding, the 0.30 is 0.295. Half of 0.295 squared is about 0.04. So next time, it learns to guess a little higher.",
+   "The tutor has no target. Nobody shows it the perfect reply. The advantage only tells it which way to push each token, and how hard."
+  ]
+ },
+ {
+  "id": "ratio",
+  "title": "The PPO ratio: new over old",
+  "beats": [
+   "To train the tutor, PPO compares it with itself. The old probability is the one we saved when the reply was written.",
+   "Then we make a small update, show the tutor the same reply, and ask again: how likely is this token now? That's the new probability.",
+   "The ratio is new divided by old. If 0.50 becomes 0.60, the ratio is 1.2. The token is now 20 percent more likely.",
+   "Don't confuse old with the reference. Old is refreshed every round, and it helps stop one round from moving too far. The reference never changes, and it helps keep the whole training close to the original."
+  ]
+ },
+ {
+  "id": "clip",
+  "title": "The clipped loss",
+  "beats": [
+   "The tutor's loss is minus the advantage, times the ratio. Say the advantage is plus 1. As the ratio goes up, the loss goes down. So training makes that token more likely.",
+   "But if one lucky reply could push a probability up without limit, training could fall apart. So PPO clips the ratio, between 0.8 and 1.2. Past 1.2, the line is flat, and moving further earns nothing.",
+   "Here is the lab's test. A ratio of 1.5, with an advantage of plus 1, only counts as 1.2. The loss is minus 1.2.",
+   "A ratio of 0.5, with an advantage of minus 1, is clipped to 0.8. The loss is plus 0.8. And a ratio of 1.1 is inside the range, so its loss is minus 1.1. The average of the three is minus 0.5.",
+   "The code computes both versions, and takes the larger loss, which is the more cautious choice. If a token moved in the wrong direction, the full penalty still counts."
+  ]
+ },
+ {
+  "id": "loop",
+  "title": "One round of training",
+  "beats": [
+   "Let's put it all together. In each round, the tutor writes 8 replies, and the grader scores them.",
+   "Every token gets its reward: the leash cost, plus the score on the last token.",
+   "The value model's predictions and GAE turn those rewards into advantages. Then they're rescaled, so that their average is zero.",
+   "Next come four small updates. Each one adds the tutor's loss, and 0.1 times the value model's loss, and updates both models together.",
+   "Then the tutor writes 8 new replies, and it all starts again. After 60 rounds, it has learned from 480 replies."
+  ]
+ },
+ {
+  "id": "result",
+  "title": "Did it work?",
+  "beats": [
+   "In the course's run, it looked like a success. The grader's average score rose from minus 1.5 to plus 0.7. And the leak rate fell from 43 to 27 percent.",
+   "But look at how often the tutor asked a question. It went from 23 percent, to zero.",
+   "Remember what the grader learned? Short is good. So the tutor learned to be brief. It did not learn to teach. This is called reward hacking.",
+   "PPO did its job. It raised the number we gave it. The number was the problem."
+  ]
+ },
+ {
+  "id": "turn",
+  "title": "Your turn: fix the reward",
+  "beats": [
+   "The leaderboard multiplies three things: a judge's score, one minus the leak rate, and how often the reply is clearly about the student's question.",
+   "On the practice questions, the original model scores 35.9, and the default PPO tutor scores 41.1. The larger teacher model's replies score about 74. So there is a lot of room to improve.",
+   "The main place to work is this small function, my reward. By default, it just returns the grader's score.",
+   "You could pay for a question. But the course tried paying for any question mark, and the tutor asked almost the same vague question every time. It scored 2.5.",
+   "So before each run, ask yourself: what is the laziest reply that would still earn this reward? Then close that gap."
+  ]
+ },
+ {
+  "id": "recap",
+  "title": "The whole chain",
+  "beats": [
+   "Here is the whole chain. The grader scores the reply. The leash charges for drifting. The value model says what to expect. GAE shares out the credit. And the clip discourages big jumps.",
+   "If you remember one thing, make it this. The value model learns to predict the reward, and the tutor learns to beat that prediction.",
+   "Now go back to the notebook, and match each formula to its code. Thanks for watching."
+  ]
+ }
+]
