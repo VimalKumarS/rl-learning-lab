@@ -24,6 +24,7 @@ kaggle.json
 # Large media and downloaded data
 *.mp4
 *.wav
+video/
 socratic_data/
 
 # Training outputs

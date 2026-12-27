@@ -44,7 +44,7 @@ The TODOs are filled in and explained. Saved results are included unless the tab
 | [rlhf/L5_Lab_D_Value_Head.ipynb](rlhf/L5_Lab_D_Value_Head.ipynb) | Train the critic |
 | [rlhf/L5_Flagship_Align_Tiny_Assistant.ipynb](rlhf/L5_Flagship_Align_Tiny_Assistant.ipynb) | Full RLHF with PPO (not run yet) |
 | [socratic/Socratic_Tutor_PPO.ipynb](socratic/Socratic_Tutor_PPO.ipynb) | Train a tutor that hints instead of answering, with a reward model and PPO (no saved training results; needs an NVIDIA GPU) |
-| [grpo/Reasoning_Model_GRPO.ipynb](grpo/Reasoning_Model_GRPO.ipynb) | Teach a 1.5B model to solve number puzzles with GRPO (the GPU parts have no saved results; needs an NVIDIA GPU) |
+| [grpo/Reasoning_Model_GRPO.ipynb](grpo/Reasoning_Model_GRPO.ipynb) | Teach a 1.5B model to solve number puzzles with GRPO: 6% to 61.5% on the practice puzzles, in a two-stage run of over 2 hours (needs an NVIDIA GPU) |
 
 Run Lab A first and save its model to `rlhf/rm`, because the other RLHF labs load it. The model isn't in this repo because it is about 500 MB. Lab A took roughly 30 minutes on the Mac.
 
