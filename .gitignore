@@ -14,3 +14,19 @@ rm/
 
 # Secrets
 .env
+.env.*
+*.pem
+*.key
+*token*.txt
+credentials*.json
+kaggle.json
+
+# Large media and downloaded data
+*.mp4
+*.wav
+socratic_data/
+
+# Training outputs
+reasoning_model*.zip
+best_adapter*/
+submission/
