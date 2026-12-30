@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LLM router walkthrough</title>
+<meta name="claude:search" content="A dark, scrolling visual guide to LLM routing with RouteLLM. Nine short chapters explain votes, model tiers, embeddings, similarity-weighted ranking, matrix factorization and scoring, with controls to train a tiny router and move the threshold, and charts of a real run. An interactive explainer or tutorial.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=JetBrains+Mono:wght@400;500&family=Playfair+Display:wght@600&display=swap">
+<style>
+:root{--bg:#0a0c10;--card:#12161d;--line:#29303b;--ink:#e9edf2;--dim:#a9b3c0;--strong:#ffb74d;--weak:#4fc3f7;--learn:#ce93d8;--ok:#a5d6a7}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:76px}
+body{margin:0;background:var(--bg);color:var(--ink);color-scheme:dark;font:17px/1.65 "DM Sans",sans-serif;overflow-x:clip}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);display:flex;gap:4px;overflow-x:auto;padding:0 max(16px,4vw)}
+nav a{flex:none;color:var(--dim);text-decoration:none;font-size:14px;padding:12px 10px;min-height:44px}
+nav a:hover,nav a:focus-visible{color:var(--ink)}
+section,header{max-width:820px;margin:auto;padding:56px 16px 24px}
+h1,h2{font-family:"Playfair Display",serif;font-weight:600;line-height:1.1;margin:0 0 18px;text-wrap:balance}
+h1{font-size:clamp(36px,7vw,52px)}h2{font-size:clamp(28px,5vw,38px)}h3{font-size:19px;margin:30px 0 8px}
+.ch{color:var(--dim);font-size:14px;margin:0 0 6px}
+a{color:var(--weak)}canvas{display:block;width:100%}
+figure{margin:24px 0;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+figcaption{font-style:italic;color:var(--dim);font-size:15px;margin-top:12px}
+.rule{font:600 22px/1.4 "Playfair Display",serif;margin:28px 0;padding:18px 20px;background:var(--card);border-radius:12px}
+.term b{color:var(--learn)}.formula{font:15px/1.8 "JetBrains Mono",monospace;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;overflow-x:auto;white-space:pre}
+.s{color:var(--strong)}.w{color:var(--weak)}.l{color:var(--learn)}
+button{font:500 15px "DM Sans",sans-serif;color:var(--ink);background:transparent;border:1px solid #4a5463;border-radius:8px;min-height:44px;padding:8px 14px;cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+:focus-visible{outline:2px solid var(--weak);outline-offset:2px}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+.ctl label{flex:1 1 220px;font-size:15px}input[type=range]{width:100%;height:32px;accent-color:var(--weak)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px}
+.two>div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}.two h3{margin-top:0}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--dim);font-weight:500}
+.out{font-size:19px;font-weight:500;margin:14px 0 0}
+.code-block{background:#0d1117;border:1px solid var(--line);border-radius:12px;margin:20px 0;overflow-x:auto;font:14px/1.7 "JetBrains Mono",monospace;padding:10px 0}
+.cb-lang{color:var(--dim);padding:0 16px 6px;font-size:13px}.cb-row{display:flex;width:max-content}.cb-ln{width:44px;flex:none;text-align:right;color:#768192;padding-right:14px;user-select:none}.cb-code{white-space:pre;padding-right:16px}
+.k{color:#ce93d8}.str{color:#a5d6a7}.f{color:#4fc3f7}.n{color:#ffb74d}.c{color:#8b96a5}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<nav aria-label="Chapters"><a href="#ch1">1 The goal</a><a href="#ch2">2 Tiers</a><a href="#ch3">3 Embeddings</a><a href="#ch4">4 SW ranking</a><a href="#ch5">5 Matrix idea</a><a href="#ch6">6 Training it</a><a href="#ch7">7 Choosing</a><a href="#ch8">8 Scoring</a><a href="#ch9">9 Real results</a></nav>
+<header>
+<h1>How an LLM router learns to choose</h1>
+<p>Picture a clinic with one specialist and one nurse. The specialist is excellent and expensive. The nurse handles most visits just as well. Someone at the front desk decides who sees whom. This guide is about training that person at the desk.</p>
+<figure><canvas id="c1" height="230" role="img" aria-label="Animation: queries enter a router, which sends each one to the strong or the weak model"></canvas><figcaption>Figure 1.1 · Each dot is a query. Watch the split: the hard ones go up, the easy ones go down. The number is the router's score.</figcaption></figure>
+</header>
+<main>
+<section id="ch1"><p class="ch">Chapter 1</p><h2>What we pick, train and compare</h2>
+<p>There are three models in this story, and only one of them is trained.</p>
+<div class="scroll"><table><thead><tr><th>Model</th><th>Example in the paper</th><th>Trained?</th></tr></thead><tbody>
+<tr><td class="s">Strong model</td><td>gpt-4-1106-preview</td><td>No, used as it is</td></tr>
+<tr><td class="w">Weak model</td><td>mixtral-8x7b-instruct-v0.1</td><td>No, used as it is</td></tr>
+<tr><td class="l">Router</td><td>SW ranking, matrix factorization, BERT or causal LLM</td><td><b>Yes, this is what we build</b></td></tr></tbody></table></div>
+<h3>How to pick the two models</h3>
+<p>You choose them. A good pair has a large price gap, and a weak model that is still good enough for many of your queries. The paper estimates $24.70 per million tokens for GPT-4 and $0.24 for Mixtral, about 100 times less. If the weak model never wins, routing cannot help you.</p>
+<h3>What outcome we want</h3>
+<p>We want quality close to "always strong" with far fewer strong calls. So we compare the router with three simple policies:</p>
+<div class="two"><div><h3>The two ends</h3><p><span class="w">Always weak</span> is the cheapest. <span class="s">Always strong</span> is the best and costs the most. A router lives between them.</p></div><div><h3>The real opponent</h3><p><b>Random routing</b> sends the same share of queries to the strong model, but picks them by coin flip. A router that cannot beat it has learned nothing.</p></div></div>
+<p class="rule">The router does not answer the question. It predicts who would answer it better.</p>
+</section>
+<section id="ch2"><p class="ch">Chapter 2</p><h2>Tiers: borrowing votes from similar models</h2>
+<p>The training data comes from Chatbot Arena. A person asks something, sees two anonymous answers, and votes. Millions of questions could be asked, and dozens of models could answer. So how many votes compare your exact two models? Almost none. The paper reports that a typical pair has under 0.1% of all comparisons.</p>
+<p class="term"><b>Tier</b> · a group of models with similar leaderboard scores. Think of weight classes in boxing.</p>
+<h3>What one vote looks like</h3>
+<p>The dataset gives the two model names, the question and the vote. The notebook turns the vote into <code>y</code>, the result from A's side: 1 if A won, 0 if B won, 0.5 for a tie. "A" and "B" are only positions, so the stronger model can be in either one.</p>
+<h3>Where the tiers come from</h3>
+<ol><li>Take each model's score on the Chatbot Arena leaderboard.</li><li>Cut the ranked list into 10 groups, so that scores inside each group are as close as possible.</li><li>Call tiers 0 and 1 <span class="s">strong</span>. Call tier 2 <span class="w">weak</span>.</li><li>Every strong-against-weak vote now teaches the same lesson.</li></ol>
+<figure><div class="ctl" role="group" aria-label="Which votes count"><button id="t0" aria-pressed="true">Exact pair only</button><button id="t1" aria-pressed="false">Use tiers</button></div><canvas id="c2" height="300" role="img" aria-label="Lines show which model pairs count as training votes"></canvas><figcaption>Figure 2.1 · Each line is a pair of models whose votes we can use. Six models per side are drawn here. Press "Use tiers" and one line becomes 36.</figcaption></figure>
+<h3>From tiers to labels</h3>
+<p><code>ta</code> and <code>tb</code> are the tiers of models A and B, looked up by name. <code>is_sw</code> is true when one side is strong and the other is weak. <code>strong_won</code> is the vote from the strong side's view: keep <code>y</code> if A is strong, otherwise use 1 − y.</p>
+<div class="scroll"><table><thead><tr><th>ta</th><th>tb</th><th>y</th><th>What happened</th><th>strong_won</th></tr></thead><tbody>
+<tr><td>0</td><td>2</td><td>1</td><td>A is strong, A won</td><td class="s">1</td></tr><tr><td>0</td><td>2</td><td>0</td><td>A is strong, B won</td><td class="w">0</td></tr><tr><td>2</td><td>1</td><td>1</td><td>B is strong, A won</td><td class="w">0</td></tr><tr><td>2</td><td>1</td><td>0</td><td>B is strong, B won</td><td class="s">1</td></tr><tr><td>4</td><td>7</td><td>1</td><td>No strong side</td><td>Ignored</td></tr></tbody></table></div>
+<p><b>Why not label tiers 3 to 9?</b> GPT-4 beating a very small model does not show that Mixtral would have failed. Those battles still help to train both routers. They are only left out of the threshold and the final test.</p>
+<p><b>Your reference list.</b> It is in Appendix A of <a href="https://arxiv.org/abs/2406.18665">the paper</a>, and the notebook contains all 10 tiers. It dates from early 2024, so for today's models, rebuild tiers from a current leaderboard.</p>
+</section>
+<section id="ch3"><p class="ch">Chapter 3</p><h2>Embeddings: giving each question an address</h2>
+<p>A router needs to notice that two questions are alike, even when they share few words. An embedding model does this. It turns text into a list of numbers, which works like an address on a map. Similar questions live near each other.</p>
+<p class="term"><b>Cosine similarity</b> · how closely two addresses point the same way. 1 means the same direction, and 0 means unrelated.</p>
+<figure><div class="ctl" id="q3" role="group" aria-label="New question"></div><canvas id="c3" height="320" role="img" aria-label="Map of past questions with lines to the new question"></canvas><figcaption>Figure 3.1 · An invented map with two dimensions. Real embeddings have hundreds. Thicker lines mean more similar. Orange votes went to strong, blue to weak.</figcaption></figure>
+<h3>How the embedding model learned this</h3>
+<p>We do not train it. Its authors started from a small language model and showed it over 1 billion text pairs that belong together, such as a question and its answer. For each text, it had to pick the true partner out of a batch. This is called contrastive learning.</p>
+<p>So it knows what a question is about, but not how hard it is. The routers have to learn that from the votes.</p>
+</section>
+<section id="ch4"><p class="ch">Chapter 4</p><h2>SW ranking: ask the neighbours</h2>
+<p>You are choosing a plumber. You would trust a neighbour who had the same leak more than a stranger who had a roof repaired. Similarity-weighted ranking does the same with votes.</p>
+<ol><li>Embed the new question.</li><li>Measure its similarity to every past question.</li><li>Divide by the largest similarity, so the closest gets S = 1.</li><li>Give each vote a weight of 10<sup>1+S</sup>.</li><li>Compute strength ratings from the weighted votes, then compare.</li></ol>
+<figure><div class="ctl" id="q4" role="group" aria-label="New question"></div><div class="scroll"><table><thead><tr><th>Past question</th><th>Winner</th><th>Similarity</th><th>S</th><th>Weight</th></tr></thead><tbody id="swt"></tbody></table></div><p class="out" id="swo" aria-live="polite"></p><figcaption>Figure 4.1 · Change the question. The votes stay the same and only the weights move, and that is enough to change the decision.</figcaption></figure>
+<h3>From votes to ratings</h3>
+<p>With only two sides, the answer is just the weighted share of wins, as above. The real method has 10 tiers, so it fits one rating ξ per tier. This is the Bradley-Terry model, a close relative of chess Elo.</p>
+<div class="formula">P(strong wins) = 1 / (1 + e^(ξ_weak − ξ_strong))
+
+example: ξ_strong = 1.2, ξ_weak = 0.2
+         1 / (1 + e^−1.0) = 0.73</div>
+<h3>If nothing is trained, what does the work?</h3>
+<p>Think of an open-book exam. Matrix factorization studies the votes beforehand, then closes the book. SW ranking keeps the book open and looks things up for each question.</p>
+<p>A small calculation does happen: it finds one rating per tier. But it runs again for every question, and the ratings are thrown away afterwards. Nothing is saved, so there is nothing to train.</p>
+<h3>Function 1: sw_win_prob builds the scoreboard</h3>
+<div class="code-block" data-lang="python"><pre hidden>def sw_win_prob(q_vec, gamma=10):
+    s = E_train @ q_vec                  # similarity to every past vote
+    w = gamma ** (1 + s / s.max())       # weight of every vote
+    # W[i, j] = weighted wins of tier i over tier j
+    W = np.bincount(ta * K + tb, weights=w * y_tr,
+                    minlength=K * K).reshape(K, K)
+    W += np.bincount(tb * K + ta, weights=w * (1 - y_tr),
+                     minlength=K * K).reshape(K, K)
+    np.fill_diagonal(W, 0)               # same tier: no information
+    r = fit_bt(W)                        # one rating per tier
+    return 1 / (1 + np.exp(r[W_TIER] - r[S_TIER]))</pre></div>
+<p>The two <code>bincount</code> lines look hard, but they only add up points. The first adds points when model A won. The second adds points when model B won. A tie gives half to each. The code <code>ta * K + tb</code> is just the number of one cell in the table.</p>
+<figure><div class="ctl" id="q5" role="group" aria-label="New question"></div><div class="scroll"><table><thead><tr><th>Past vote</th><th>Winner beat loser</th><th>Weight</th></tr></thead><tbody id="bv"></tbody></table></div><h3>The scoreboard W</h3><div class="scroll"><table><thead><tr><th>Wins of ↓ over →</th><th>Tier 0</th><th>Tier 2</th><th>Tier 5</th></tr></thead><tbody id="bw"></tbody></table></div><figcaption>Figure 4.2 · Seven invented votes become one small table. Each weight lands in the cell for its winner and loser.</figcaption></figure>
+<h3>Function 2: fit_bt turns the scoreboard into ratings</h3>
+<p>Now we want one number per tier that explains the scoreboard. Start with every rating at 0. Then ask one question again and again: did this tier win more than its rating predicts?</p>
+<ol><li><b>Predict.</b> From the ratings, how many wins should each tier have?</li><li><b>Compare.</b> Actual wins minus predicted wins. This is the surprise.</li><li><b>Move.</b> Won more than predicted: rating goes up. Won less: it goes down.</li><li><b>Repeat</b> until there is almost no surprise left.</li></ol>
+<div class="code-block" data-lang="python"><pre hidden>def fit_bt(W, steps=25, ridge=1.0):
+    N, r = W + W.T, np.zeros(K)          # N = games played, r = ratings
+    for _ in range(steps):
+        gap = np.clip(r[None, :] - r[:, None], -30, 30)
+        P = 1 / (1 + np.exp(gap))        # P[i, j] = chance i beats j
+        grad = (W - N * P).sum(1) - ridge * r      # the surprise
+        H = N * P * (1 - P)              # how sensitive wins are
+        A = np.diag(H.sum(1)) - H + ridge * np.eye(K)
+        r = r + np.linalg.solve(A, grad)           # move
+    return r</pre></div>
+<figure><div class="ctl"><button id="bs">Next step</button><button id="br">Start again</button></div><canvas id="c8" height="200" role="img" aria-label="Ratings of three tiers on a number line"></canvas><div class="scroll"><table><thead><tr><th>Tier</th><th>Actual wins</th><th>Predicted wins</th><th>Rating</th></tr></thead><tbody id="bt"></tbody></table></div><p class="out" id="bo" aria-live="polite"></p><figcaption>Figure 4.3 · Press "Next step" and watch predicted wins move towards actual wins. Then choose another question in Figure 4.2 and do it again.</figcaption></figure>
+<p>Two details. <code>ridge</code> gently pulls every rating towards 0, so a tier with very few votes cannot get a wild rating. <code>solve</code> chooses the size of each move (Newton's method), so a few steps are usually enough.</p>
+<aside><h3>A limit worth knowing</h3><p>With γ = 10, the closest vote counts only 10 times as much as an unrelated one (S = 0). So thousands of unrelated votes still set the starting point, and the similar ones tilt it. A larger γ makes the router listen harder to its neighbours.</p></aside>
+<p>Keeping the book open has a price: each new question must be compared with every stored vote. The paper measured about 2.9 requests a second on a CPU.</p>
+<p class="rule">SW ranking does no training, and pays for it on every request.</p>
+</section>
+<section id="ch5"><p class="ch">Chapter 5</p><h2>Matrix factorization: fill in the empty table</h2>
+<p>Imagine a huge table. Models are the rows and questions are the columns. Each cell holds how well that model handles that question. Nearly every cell is empty. Netflix-style recommenders face the same problem with people and films.</p>
+<p>The trick is not to store the table. Learn a short list of <b>strengths</b> for each model, and a short list of <b>needs</b> for each question. Multiply them to fill in any cell.</p>
+<div class="formula">score(M, q) = w₂ · ( <span class="l">v_M</span> ⊙ ( <span class="l">W₁</span> v_q + <span class="l">b</span> ) )
+P(strong wins) = sigmoid( score(strong, q) − score(weak, q) )</div>
+<div class="scroll"><table><thead><tr><th>Symbol</th><th>Plain meaning</th><th>Learned?</th></tr></thead><tbody>
+<tr><td>v_q</td><td>The question's embedding</td><td>No</td></tr><tr><td class="l">W₁, b</td><td>Turns the embedding into a list of needs</td><td>Yes</td></tr><tr><td class="l">v_M</td><td>One model's list of strengths</td><td>Yes</td></tr><tr><td>⊙</td><td>Multiply matching items</td><td>–</td></tr><tr><td class="l">w₂</td><td>How much each item counts in the total</td><td>Yes</td></tr></tbody></table></div>
+<figure><div class="ctl"><label for="m1">Needs reasoning: <span id="m1o"></span><input type="range" id="m1" min="0" max="100" value="90"></label><label for="m2">Needs simple chat: <span id="m2o"></span><input type="range" id="m2" min="0" max="100" value="10"></label></div><canvas id="c5" height="210" role="img" aria-label="Bars comparing strong and weak model scores"></canvas><p class="out" id="mfo" aria-live="polite"></p><figcaption>Figure 5.1 · Invented strengths: strong = (2.0, 1.0), weak = (0.5, 0.9), with w₂ = (1, 1). The models are close on chat and far apart on reasoning.</figcaption></figure>
+<p>Look at what decides the route. It is the gap between the two scores, and not how high they are.</p>
+</section>
+<section id="ch6"><p class="ch">Chapter 6</p><h2>Training: guess, check, nudge</h2>
+<p>At first, every strength is close to zero, so every guess is 50/50. Then we repeat one small loop.</p>
+<ol><li>Take one vote: question q, model A, model B, and who won.</li><li>Guess: P = sigmoid(score A − score B).</li><li>Check: compare P with the real result, 1, 0, or 0.5 for a tie.</li><li>Nudge: raise the winner's score a little, and lower the loser's.</li></ol>
+<div class="formula">loss = −[ y · log(P) + (1 − y) · log(1 − P) ]
+
+A won (y = 1), we guessed 0.50 → loss 0.69
+A won (y = 1), we guessed 0.90 → loss 0.11</div>
+<figure><div class="ctl"><button id="tr1">Train 1 pass</button><button id="tr10">Train 10 passes</button><button id="trr">Reset</button></div><canvas id="c6" height="330" role="img" aria-label="Loss curve and learned table of model scores"></canvas><p class="out" id="tro" aria-live="polite"></p><figcaption>Figure 6.1 · This really trains, on 400 invented votes in your browser. The loss starts at 0.693, which is a coin flip. It never reaches zero, because voters disagree. W₁ and w₂ are held fixed to keep it small.</figcaption></figure>
+<h3>The paper's settings</h3>
+<p>Adam optimiser, learning rate 3e-4, weight decay 1e-5, batch size 64, about 10 passes, on one 8 GB GPU. Unlike the tier trick alone, each model here has its own vector, so every battle helps, even one between two small models. When serving, the paper measured about 155 requests a second.</p>
+<aside><h3>Why not read the loss as success?</h3><p>A falling training loss only shows that the router fits votes it has seen. Always check it on questions that it has never seen.</p></aside>
+</section>
+<section id="ch7"><p class="ch">Chapter 7</p><h2>Making the choice: chat and offline</h2>
+<p>The router gives you a number. You still need a decision. How you get one depends on whether you can see all the questions at once.</p>
+<figure><div class="ctl" role="group" aria-label="Mode"><button id="d0" aria-pressed="true">Chat app</button><button id="d1" aria-pressed="false">Offline batch</button></div><div class="ctl"><label for="al"><span id="all"></span><input type="range" id="al" min="0" max="100" value="60"></label></div><canvas id="c7" height="190" role="img" aria-label="Forty queries placed by score with a cutoff"></canvas><p class="out" id="alo" aria-live="polite"></p><figcaption>Figure 7.1 · Forty invented scores. In chat you set the cutoff and the count follows. Offline you set the count and the cutoff follows.</figcaption></figure>
+<div class="two"><div><h3>Chat app</h3><p>Questions arrive one at a time. Score about 1,000 real past queries, and choose α so that the right share lands above it. For 30% strong calls, use the 70th percentile. Then apply it to each new query. Check it often, because traffic changes.</p></div><div><h3>Offline inference</h3><p>All questions are already in a file. Score them all, sort, and send the top 30% to the strong model. You hit the budget exactly, and need no α.</p></div></div>
+<p>In a conversation, decide on the first message and mostly stay with that model. Move up to the strong one if the task gets harder. This is general practice and not from the paper.</p>
+</section>
+<section id="ch8"><p class="ch">Chapter 8</p><h2>Scoring: did the router help?</h2>
+<p class="term"><b>PGR</b> · performance gap recovered. How much of the strong model's advantage do we keep, using it for only some questions? Always weak is 0, and always strong is 1.</p>
+<div class="formula">PGR = (router − weak) / (strong − weak)</div>
+<p>Take 10 test questions where we know the vote. Strong won 6 and weak won 4. We earn a point when the side we picked won.</p>
+<div class="scroll"><table><thead><tr><th>Policy</th><th>Points</th><th>Score</th><th>PGR</th></tr></thead><tbody><tr><td class="w">Always weak</td><td>4 of 10</td><td>0.4</td><td>0</td></tr><tr><td class="s">Always strong</td><td>6 of 10</td><td>0.6</td><td>1</td></tr><tr><td class="l">Router, 3 sent to strong</td><td>5 of 10</td><td>0.5</td><td>0.5</td></tr></tbody></table></div>
+<p>With 30% strong calls, this router recovered 50% of the gap. Random routing would recover about 30%.</p>
+<p class="term"><b>APGR</b> · the average PGR over budgets of 10%, 20% and so on up to 100%. Random gets about 0.55 on this grid, so that is the number to beat.</p>
+<h3>The code that matters most</h3>
+<p>This is the heart of matrix factorization. If you understand these lines, you understand the router.</p>
+<div class="code-block" data-lang="python"><pre hidden>class MF(nn.Module):
+    def __init__(self, n_models, d_query, d=128):
+        super().__init__()
+        self.v_model = nn.Embedding(n_models, d)   # strengths
+        self.W1 = nn.Linear(d_query, d)            # needs, with b
+        self.w2 = nn.Linear(d, 1, bias=False)
+
+    def score(self, m, q):
+        return self.w2(self.v_model(m) * self.W1(q)).squeeze(-1)
+
+    def forward(self, a, b, q):
+        return self.score(a, q) - self.score(b, q)
+
+# one training step
+gap = mf(model_a, model_b, query_vec)
+loss = F.binary_cross_entropy_with_logits(gap, y)
+loss.backward()</pre></div>
+</section>
+<section id="ch9"><p class="ch">Chapter 9</p><h2>Real results: not better than random yet</h2>
+<p>We ran the whole notebook on a Mac, with 46,061 training votes and 1,133 test votes. These numbers are measured, not invented.</p>
+<figure><canvas id="c9" height="330" role="img" aria-label="PGR curves for random routing, SW ranking and matrix factorization. SW ranking is slightly above random and matrix factorization stays close to it."></canvas><figcaption>Figure 9.1 · Higher is better. SW ranking is a little above random, and matrix factorization stays close to it.</figcaption></figure>
+<div class="scroll"><table><thead><tr><th>Router</th><th>APGR</th><th>95% range</th></tr></thead><tbody><tr><td>Random</td><td>0.546</td><td>–</td></tr><tr><td class="s">SW ranking</td><td>0.602</td><td>0.534 to 0.685</td></tr><tr><td class="l">Matrix factorization</td><td>0.560</td><td>0.495 to 0.624</td></tr></tbody></table></div>
+<p>Both ranges include 0.546, so either result could be luck. Three things help to explain it.</p>
+<h3>SW ranking gives almost everyone the same score</h3>
+<p>Its test scores run only from 0.685 to 0.704. The closest vote has weight 100, but a typical unrelated vote still has about 10, and there are thousands of them. They drown out the similar ones.</p>
+<h3>Matrix factorization starts to memorise</h3>
+<figure><canvas id="c10" height="300" role="img" aria-label="Training loss keeps falling, while loss on unseen votes is lowest at epoch 4 and then rises"></canvas><figcaption>Figure 9.2 · Loss after each pass. On unseen votes it is lowest after pass 4, and then gets worse. A coin flip is 0.693.</figcaption></figure>
+<h3>Its choices do not look sensible</h3>
+<div class="scroll"><table><thead><tr><th>Query</th><th>P(strong wins)</th><th>With α = 0.770</th></tr></thead><tbody><tr><td>Say hello in French</td><td>0.769</td><td class="w">Weak</td></tr><tr><td>Prove that sqrt(2) is irrational</td><td>0.710</td><td class="w">Weak</td></tr><tr><td>Design a distributed lock service…</td><td>0.702</td><td class="w">Weak</td></tr></tbody></table></div>
+<p>The easy greeting should score lowest, and it scored highest. Always read some real decisions as well as the average.</p>
+<h3>What to try next</h3>
+<ol><li><b>Stop training earlier.</b> Hold back some training votes, and keep the pass with the lowest loss on them.</li><li><b>Add labels from an LLM judge.</b> In the paper, this raised matrix factorization from 0.580 to 0.802 on MT Bench. Part 2 covers it.</li><li><b>Collect votes on your own traffic.</b> In the paper, routers trained only on Arena votes were close to random on GSM8K maths questions.</li></ol>
+<h3>The two routers compared</h3>
+<div class="scroll"><table><thead><tr><th></th><th>SW ranking</th><th>Matrix factorization</th></tr></thead><tbody><tr><td>Training</td><td>None</td><td>Minutes on a small GPU</td></tr><tr><td>Add new votes</td><td>Append them</td><td>Train again</td></tr><tr><td>Speed in the paper</td><td>2.9 requests/s, CPU</td><td>155 requests/s, GPU</td></tr><tr><td>MT Bench APGR in the paper, Arena only</td><td><b>0.610</b></td><td>0.580</td></tr><tr><td>MT Bench APGR in the paper, plus judge data</td><td>0.759</td><td><b>0.802</b></td></tr></tbody></table></div>
+<p class="rule">A router that runs is not yet a router that works. Compare it with random first.</p>
+<p>Run it yourself with <a href="https://github.com/VimalKumarS/rl-learning-lab">LLM_Router_Part_1.ipynb</a>. In Colab, choose Runtime, then Change runtime type, then T4 GPU.</p>
+<p class="ch">Paper figures come from RouteLLM (Ong et al.), arXiv 2406.18665. Figures marked invented are for teaching only.</p>
+</section>
+</main>
+<script>
+{
+const $ = id => document.getElementById(id);
+const S = "#ffb74d", W = "#4fc3f7", L = "#ce93d8", INK = "#e9edf2", DIM = "#a9b3c0", LINE = "#29303b";
+const sig = x => 1 / (1 + Math.exp(-x));
+const still = matchMedia("(prefers-reduced-motion:reduce)").matches;
+const cv = (id, paint) => {
+  const el = $(id), h = +el.getAttribute("height");
+  el.style.height = h + "px";
+  const draw = () => {
+    const w = el.clientWidth, d = devicePixelRatio || 1;
+    if (el.width !== Math.round(w * d)) { el.width = Math.round(w * d); el.height = h * d; }
+    const g = el.getContext("2d");
+    g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
+    g.font = "14px 'DM Sans',sans-serif"; g.textBaseline = "middle";
+    paint(g, w, h);
+  };
+  new ResizeObserver(draw).observe(el);
+  document.fonts.ready.then(draw);
+  return draw;
+};
+const txt = (g, t, x, y, c = INK, a = "left") => { g.fillStyle = c; g.textAlign = a; g.fillText(t, x, y); };
+const tag = (g, t, x, y, c, a) => { const n = g.measureText(t).width; g.fillStyle = "#12161d"; g.fillRect((a === "right" ? x - n : x) - 4, y - 11, n + 8, 22); txt(g, t, x, y, c, a); };
+const dot = (g, x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+const line = (g, a, b, c, d, col, w = 1) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(a, b); g.lineTo(c, d); g.stroke(); };
+const box = (g, x, y, w, h, c, t) => { g.strokeStyle = c; g.lineWidth = 1.5; g.beginPath(); g.roundRect(x, y, w, h, 8); g.stroke(); txt(g, t, x + w / 2, y + h / 2, c, "center"); };
+const press = (on, off) => { on.setAttribute("aria-pressed", true); off.forEach(b => b.setAttribute("aria-pressed", false)); };
+
+const ps = [.18, .81, .32, .12, .74, .41, .9, .25];
+let time = 2;
+const d1 = cv("c1", (g, w, h) => {
+  const m = h / 2, rx = w * .4, ex = w - 92;
+  line(g, 10, m, rx - 42, m, LINE, 2); line(g, rx + 42, m, ex, 45, LINE, 2); line(g, rx + 42, m, ex, h - 45, LINE, 2);
+  box(g, rx - 42, m - 24, 84, 48, L, "Router"); box(g, ex, 21, 84, 48, S, "Strong"); box(g, ex, h - 69, 84, 48, W, "Weak");
+  ps.forEach((p, i) => {
+    const t = (time + i / ps.length * 4) % 4 / 4;
+    if (t < .45) dot(g, 10 + (rx - 60) * t / .45, m, 7, INK);
+    else if (t > .5) {
+      const u = (t - .5) / .5, up = p >= .6, x = rx + 50 + (ex - rx - 62) * u, y = m + ((up ? 45 : h - 45) - m) * u;
+      dot(g, x, y, 7, up ? S : W); txt(g, p.toFixed(2), x, y + (up ? -18 : 18), up ? S : W, "center");
+    }
+  });
+});
+if (!still) { let last = 0; const tick = n => { if (n - last > 30) { time += last ? Math.min(.1, (n - last) / 1000) : 0; last = n; if (scrollY < 900) d1(); } requestAnimationFrame(tick); }; requestAnimationFrame(tick); }
+
+let tiers = false;
+const ST = ["gpt-4-1106", "gpt-4-0125", "gpt-4-0314", "gpt-4-0613", "claude-1", "mistral-med"], WK = ["mixtral-8x7b", "claude-2.0", "claude-2.1", "gpt-3.5-0613", "yi-34b", "llama-2-70b"];
+const d2 = cv("c2", (g, w) => {
+  const y = i => 62 + i * 42, a = 104, b = w - 104;
+  txt(g, "Tiers 0–1: strong", 0, 18, S); txt(g, "Tier 2: weak", w, 18, W, "right");
+  ST.forEach((s, i) => WK.forEach((k, j) => { const ex = !i && !j; if (ex || tiers) line(g, a, y(i), b, y(j), ex ? INK : "#566173", ex ? 2.5 : 1); }));
+  ST.forEach((s, i) => txt(g, s, 96, y(i), tiers || !i ? S : "#768192", "right"));
+  WK.forEach((s, i) => txt(g, s, w - 96, y(i), tiers || !i ? W : "#768192"));
+});
+const setT = v => { tiers = v; press(v ? $("t1") : $("t0"), [v ? $("t0") : $("t1")]); d2(); };
+$("t0").onclick = () => setT(false); $("t1").onclick = () => setT(true);
+
+const past = [["Prove √3 is irrational", 1, .80, .22], ["Infinitely many primes", 1, .68, .36], ["Say hi in French", 0, .20, .72], ["Capital of Japan", 0, .32, .84]];
+const news = [["Prove √2 is irrational", .86, .16, [.95, .70, .10, .05]], ["Say hello in Spanish", .12, .82, [.06, .04, .93, .38]], ["Explain primes to a child", .50, .52, [.35, .62, .30, .22]]];
+let qi = 0;
+const d3 = cv("c3", (g, w, h) => {
+  const q = news[qi], X = x => 20 + x * (w - 40), Y = y => 10 + y * (h - 30), side = x => x > .45 ? "right" : "left";
+  past.forEach((p, i) => { line(g, X(q[1]), Y(q[2]), X(p[2]), Y(p[3]), "#768192", 1 + q[3][i] * 7); });
+  past.forEach(p => { dot(g, X(p[2]), Y(p[3]), 9, p[1] ? S : W); tag(g, p[0], X(p[2]) + (side(p[2]) === "right" ? -16 : 16), Y(p[3]) + 14, p[1] ? S : W, side(p[2])); });
+  dot(g, X(q[1]), Y(q[2]), 11, INK); tag(g, "New: " + q[0], X(q[1]) + (side(q[1]) === "right" ? 8 : -8), Y(q[2]) - 24, INK, side(q[1]));
+});
+const sw = () => {
+  const s = news[qi][3], m = Math.max(...s), ws = s.map(v => 10 ** (1 + v / m));
+  $("swt").innerHTML = past.map((p, i) => `<tr><td>${p[0]}</td><td class="${p[1] ? "s" : "w"}">${p[1] ? "Strong" : "Weak"}</td><td>${s[i].toFixed(2)}</td><td>${(s[i] / m).toFixed(2)}</td><td>${ws[i].toFixed(1)}</td></tr>`).join("");
+  const a = ws.reduce((t, v, i) => t + v * past[i][1], 0), b = ws.reduce((t, v) => t + v, 0), p = a / b;
+  $("swo").textContent = `P(strong wins) = ${a.toFixed(1)} / ${b.toFixed(1)} = ${p.toFixed(2)}. With α = 0.70, send it to the ${p >= .7 ? "strong" : "weak"} model.`;
+};
+
+const bv = [["Prove √3 is irrational", 0, 1], ["Infinitely many primes", 0, 1], ["Say hi in French", 1, 0], ["Capital of Japan", 1, 0], ["Solve an integral", 1, 2], ["Prove a theorem", 0, 2], ["Translate a word", 2, 1]];
+const bs = [[.95, .70, .10, .05, .60, .80, .08], [.06, .04, .93, .38, .05, .05, .85], [.35, .62, .30, .22, .33, .45, .28]];
+const T = ["Tier 0 (strong)", "Tier 2 (weak)", "Tier 5 (small)"], TC = [S, W, DIM], R3 = [0, 1, 2];
+let M, br, bk;
+const total = f => R3.reduce((t, j) => t + f(j), 0);
+const pr = (i, j) => sig(br[i] - br[j]), games = (i, j) => M[i][j] + M[j][i];
+const act = i => total(j => M[i][j]), pre = i => total(j => games(i, j) * pr(i, j));
+const solve3 = (A, y) => { const m = A.map((r, i) => [...r, y[i]]); R3.forEach(i => R3.forEach(k => { if (k !== i) { const f = m[k][i] / m[i][i]; m[k] = m[k].map((x, c) => x - f * m[i][c]); } })); return R3.map(i => m[i][3] / m[i][i]); };
+const d8 = cv("c8", (g, w) => {
+  const X = r => 110 + (r + 3) / 6 * (w - 130);
+  [-3, -2, -1, 0, 1, 2, 3].forEach(t => { line(g, X(t), 10, X(t), 160, t ? LINE : "#768192"); txt(g, String(t), X(t), 180, DIM, "center"); });
+  R3.forEach(i => { const y = 32 + i * 48; txt(g, T[i].replace(/ .*/, "") + " " + T[i].match(/\d/)[0], 0, y, TC[i]); line(g, X(0), y, X(br[i]), y, TC[i], 3); dot(g, X(br[i]), y, 9, TC[i]); });
+});
+const showBt = () => {
+  $("bt").innerHTML = R3.map(i => `<tr><td>${T[i]}</td><td>${act(i).toFixed(1)}</td><td>${pre(i).toFixed(1)}</td><td>${br[i].toFixed(2)}</td></tr>`).join("");
+  const p = pr(0, 1);
+  $("bo").textContent = `Step ${bk}: P(strong wins) = sigmoid(${br[0].toFixed(2)} − ${br[1].toFixed(2).replace("-", "−")}) = ${p.toFixed(2)}.` + (bk ? "" : " Every rating is 0, so this is a coin flip."); d8();
+};
+const stepBt = () => {
+  const y = R3.map(i => act(i) - pre(i) - br[i]), h = (i, j) => games(i, j) * pr(i, j) * (1 - pr(i, j));
+  const mv = solve3(R3.map(i => R3.map(j => i === j ? total(k => k === i ? 0 : h(i, k)) + 1 : -h(i, j))), y);
+  br = br.map((r, i) => r + mv[i]); bk++; showBt();
+};
+const board = () => {
+  const m = Math.max(...bs[qi]), w = bs[qi].map(x => 10 ** (1 + x / m));
+  M = R3.map(() => [0, 0, 0]); bv.forEach(([, a, b], i) => { M[a][b] += w[i]; });
+  const n = i => T[i].replace(/ \(.*/, "");
+  $("bv").innerHTML = bv.map(([t, a, b], i) => `<tr><td>${t}</td><td>${n(a)} beat ${n(b)}</td><td>${w[i].toFixed(1)}</td></tr>`).join("");
+  $("bw").innerHTML = R3.map(i => `<tr><td>${T[i]}</td>${R3.map(j => `<td>${i === j ? "–" : M[i][j].toFixed(1)}</td>`).join("")}</tr>`).join("");
+  br = [0, 0, 0]; bk = 0; showBt();
+};
+M = R3.map(() => [0, 0, 0]); br = [0, 0, 0]; bk = 0;
+$("bs").onclick = stepBt; $("br").onclick = () => { br = [0, 0, 0]; bk = 0; showBt(); };
+const pick = i => { qi = i; ["q3", "q4", "q5"].forEach(id => [...$(id).children].forEach((b, j) => b.setAttribute("aria-pressed", i === j))); d3(); sw(); board(); };
+["q3", "q4", "q5"].forEach(id => news.forEach((n, i) => { const b = document.createElement("button"); b.textContent = n[0]; b.onclick = () => pick(i); $(id).append(b); }));
+pick(0);
+
+const need = () => [$("m1").value / 100, $("m2").value / 100];
+const parts = () => { const [r, c] = need(); return [[2 * r, c], [.5 * r, .9 * c]]; };
+const d5 = cv("c5", (g, w) => {
+  const u = (w - 130) / 3;
+  parts().forEach((p, i) => {
+    const y = 36 + i * 72, c = i ? W : S; txt(g, i ? "Weak" : "Strong", 0, y + 18, c);
+    g.fillStyle = c; g.fillRect(66, y, p[0] * u, 36); g.globalAlpha = .5; g.fillRect(66 + p[0] * u, y, p[1] * u, 36); g.globalAlpha = 1;
+    txt(g, (p[0] + p[1]).toFixed(2), 74 + (p[0] + p[1]) * u, y + 18);
+  });
+  txt(g, "Solid = reasoning part, pale = chat part", 0, 186, DIM);
+});
+const mfs = () => {
+  const [a, b] = parts().map(p => p[0] + p[1]), p = sig(a - b), n = need();
+  $("m1o").textContent = n[0].toFixed(2); $("m2o").textContent = n[1].toFixed(2);
+  $("mfo").textContent = `Gap ${a.toFixed(2)} − ${b.toFixed(2)} = ${(a - b).toFixed(2)}, so P = ${p.toFixed(2)}. With α = 0.70: ${p >= .7 ? "strong" : "weak"} model.`; d5();
+};
+$("m1").oninput = mfs; $("m2").oninput = mfs; mfs();
+
+let seed = 7;
+const rnd = () => { seed = seed * 16807 % 2147483647; return seed / 2147483647; };
+const names = ["Strong A", "Strong B", "Weak C", "Small D"], truth = [[1.8, .5], [1.4, .4], [-.4, .3], [-1.5, -.3]];
+const votes = Array.from({ length: 400 }, () => { const a = Math.floor(rnd() * 4), b = (a + 1 + Math.floor(rnd() * 3)) % 4, k = rnd() < .5 ? 0 : 1; return [a, b, k, rnd() < sig(truth[a][k] - truth[b][k]) ? 1 : 0]; });
+let v, hist;
+const lossOf = () => votes.reduce((t, [a, b, k, y]) => { const p = sig(v[a][k] - v[b][k]); return t - Math.log(y ? p : 1 - p); }, 0) / votes.length;
+const d6 = cv("c6", (g, w) => {
+  const x0 = 46, x1 = w - 12, y = l => 20 + (.70 - l) / .2 * 110, n = Math.max(20, hist.length - 1);
+  [.70, .60, .50].forEach(l => { line(g, x0, y(l), x1, y(l), LINE); txt(g, l.toFixed(2), 0, y(l), DIM); });
+  g.strokeStyle = L; g.lineWidth = 2.5; g.beginPath(); hist.forEach((l, i) => g.lineTo(x0 + i / n * (x1 - x0), y(l))); g.stroke(); dot(g, x0 + (hist.length - 1) / n * (x1 - x0), y(hist.at(-1)), 5, L);
+  txt(g, "Loss after each pass", x1, 146, DIM, "right");
+  const cw = (w - 90) / 2; ["Hard questions", "Easy questions"].forEach((t, k) => txt(g, t, 90 + cw * (k + .5), 178, DIM, "center"));
+  names.forEach((t, i) => { const yy = 194 + i * 34; txt(g, t, 0, yy + 14); [0, 1].forEach(k => { const s = v[i][k]; g.globalAlpha = Math.min(.75, .06 + Math.abs(s) * .4); g.fillStyle = s >= 0 ? S : W; g.fillRect(90 + cw * k, yy, cw - 6, 28); g.globalAlpha = 1; txt(g, (s > 0 ? "+" : "") + s.toFixed(2), 90 + cw * (k + .5), yy + 14, INK, "center"); }); });
+});
+const say = () => { $("tro").textContent = `Pass ${hist.length - 1}: loss ${hist.at(-1).toFixed(3)}. On a hard question, P(Strong A beats Weak C) = ${sig(v[0][0] - v[2][0]).toFixed(2)}.`; d6(); };
+const train = n => { for (let e = 0; e < n; e++) { votes.forEach(([a, b, k, y]) => { const s = .012 * (y - sig(v[a][k] - v[b][k])); v[a][k] += s; v[b][k] -= s; }); hist.push(lossOf()); } say(); };
+const reset = () => { v = names.map(() => [0, 0]); hist = [lossOf()]; say(); };
+$("tr1").onclick = () => train(1); $("tr10").onclick = () => train(10); $("trr").onclick = reset; reset();
+
+const sc = Array.from({ length: 40 }, () => .12 + .8 * (rnd() * .5 + rnd() * .5)), sorted = [...sc].sort((a, b) => b - a);
+let off = false;
+const cut = () => { const r = +$("al").value; if (!off) { const a = r / 100; return [a, sc.filter(s => s >= a).length]; } const k = Math.round(r / 100 * 40); return [k === 0 ? 1 : k === 40 ? 0 : (sorted[k - 1] + sorted[k]) / 2, k]; };
+const d7 = cv("c7", (g, w) => {
+  const X = s => 14 + s * (w - 28), a = cut()[0];
+  line(g, X(0), 150, X(1), 150, "#566173"); [0, .25, .5, .75, 1].forEach(t => txt(g, String(t), X(t), 168, DIM, "center"));
+  sc.forEach((s, i) => dot(g, X(s), 48 + i * 37 % 88, 6, s >= a ? S : W));
+  line(g, X(a), 26, X(a), 150, INK, 2); txt(g, "α = " + a.toFixed(2), X(a) + (a > .7 ? -8 : 8), 22, INK, a > .7 ? "right" : "left");
+});
+const pol = () => { const [a, k] = cut(); $("all").textContent = off ? `Budget: ${$("al").value}% strong calls` : `Cutoff α: ${a.toFixed(2)}`; $("alo").textContent = `${k} of 40 queries (${Math.round(k / 40 * 100)}%) go to the strong model.`; d7(); };
+const mode = o => { off = o; $("al").value = o ? 30 : 60; press(o ? $("d1") : $("d0"), [o ? $("d0") : $("d1")]); pol(); };
+$("d0").onclick = () => mode(false); $("d1").onclick = () => mode(true); $("al").oninput = pol; pol();
+
+const plot = (id, xs, ticks, lo, hi, ys, sets, lab) => cv(id, (g, w, h) => {
+  const X = x => 44 + (x - xs[0]) / (xs.at(-1) - xs[0]) * (w - 60), Y = y => h - 56 - (y - lo) / (hi - lo) * (h - 100);
+  ys.forEach(y => { line(g, 44, Y(y), w - 16, Y(y), LINE); txt(g, y.toFixed(2), 0, Y(y), DIM); });
+  ticks.forEach(x => txt(g, String(x), X(x), h - 38, DIM, "center")); txt(g, lab, 44 + (w - 60) / 2, h - 12, DIM, "center");
+  let x = 0;
+  sets.forEach(([n, c, v, dash]) => { g.strokeStyle = c; g.lineWidth = 2.5; g.setLineDash(dash ? [6, 5] : []); g.beginPath(); v.forEach((y, i) => g.lineTo(X(xs[i]), Y(y))); g.stroke(); g.setLineDash([]); txt(g, n, x, 12, c); x += g.measureText(n).width + 18; });
+});
+plot("c9", [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100], [0, 20, 40, 60, 80, 100], 0, 1, [0, .25, .5, .75, 1], [["Random", DIM, [0, .1, .2, .297, .394, .492, .594, .693, .795, .898, 1], 1], ["SW ranking", S, [0, .117, .239, .365, .543, .57, .617, .761, .857, .948, 1]], ["Matrix fact.", L, [0, .139, .17, .322, .426, .53, .596, .687, .8, .935, 1]]], "% of queries sent to strong");
+plot("c10", [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], .58, .70, [.58, .62, .66, .70], [["Trained on", L, [.6625, .6488, .6384, .6295, .6213, .614, .6077, .6022, .5969, .5923]], ["Never seen", S, [.6667, .6582, .6545, .6528, .6534, .6552, .6575, .6606, .6634, .6671]]], "Pass through the votes");
+
+const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+document.querySelectorAll(".code-block").forEach(b => {
+  const re = /(#.*$)|\b(class|def|return|self|False|True)\b|\b(\d+)\b|\b(\w+)(?=\()/g;
+  const rows = b.firstElementChild.textContent.split("\n").map((l, i) => `<div class="cb-row"><span class="cb-ln">${i + 1}</span><span class="cb-code">${esc(l).replace(re, (m, c, k, n) => `<span class="${c ? "c" : k ? "k" : n ? "n" : "f"}">${m}</span>`) || " "}</span></div>`).join("");
+  b.innerHTML = `<div class="cb-lang">${b.dataset.lang}</div>${rows}`;
+});
+}
+</script>
+</body>
+</html>

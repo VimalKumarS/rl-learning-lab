@@ -11,8 +11,9 @@ Notes and interactive guides from learning reinforcement learning, from a small 
 | 3 | [Archer visual guide](L3_visual_guide.md) | Policy gradients: REINFORCE, baselines and actor-critic, with one network update shown step by step |
 | 4 | [Archer cell guide](LAB_GUIDE.md) | A cell-by-cell companion to the course's Archer notebook |
 | 5 | [RLHF visual guide](rlhf/L5_visual_guide.md) | RLHF: reward models, token rewards, reward hacking and the value head |
+| 6 | [LLM router guide](llm%20router/LLM_Router_visual_guide.md) | Route each question to a strong or a cheap model, using human votes: tiers, SW ranking, matrix factorization and PGR |
 
-The guides also come as interactive pages, with sliders and networks you can train: `index.html`, `L3_visual_guide.html` and `rlhf/L5_visual_guide.html`. GitHub shows those as source code, so download the repo and open them in a browser.
+The guides also come as interactive pages, with sliders and networks you can train: `index.html`, `L3_visual_guide.html`, `rlhf/L5_visual_guide.html` and `llm router/LLM_Router_visual_guide.html`. GitHub shows those as source code, so download the repo and open them in a browser.
 
 ## Run the code
 
@@ -45,6 +46,7 @@ The TODOs are filled in and explained. Saved results are included unless the tab
 | [rlhf/L5_Flagship_Align_Tiny_Assistant.ipynb](rlhf/L5_Flagship_Align_Tiny_Assistant.ipynb) | Full RLHF with PPO (not run yet) |
 | [socratic/Socratic_Tutor_PPO.ipynb](socratic/Socratic_Tutor_PPO.ipynb) | Train a tutor that hints instead of answering, with a reward model and PPO (no saved training results; needs an NVIDIA GPU) |
 | [grpo/Reasoning_Model_GRPO.ipynb](grpo/Reasoning_Model_GRPO.ipynb) | Teach a 1.5B model to solve number puzzles with GRPO: 6% to 61.5% on the practice puzzles, in a two-stage run of over 2 hours (needs an NVIDIA GPU) |
+| [llm router/LLM_Router_Part_1.ipynb](llm%20router/LLM_Router_Part_1.ipynb) | Build two LLM routers from Chatbot Arena votes. In the saved run, neither clearly beats random routing (runs on a Mac or in Colab; the first cell installs its packages) |
 
 Run Lab A first and save its model to `rlhf/rm`, because the other RLHF labs load it. The model isn't in this repo because it is about 500 MB. Lab A took roughly 30 minutes on the Mac.
 
@@ -52,6 +54,8 @@ Some conversations in the preference dataset are offensive or upsetting.
 
 ## Credit
 
-The notebooks are from Vizuara AI Labs' [RL in Production Bootcamp](https://github.com/VizuaraAI/RL-in-Production-Bootcamp-Resources) and remain their work. This copy adds solutions, explanations, extra data-review cells and Mac GPU support. The guides follow the same labs. The GRPO notebook is from the course's [RL in Production Cohort](https://github.com/RajatDandekar/RL-in-Production-Cohort) repo.
+Apart from the LLM router, the notebooks are from Vizuara AI Labs' [RL in Production Bootcamp](https://github.com/VizuaraAI/RL-in-Production-Bootcamp-Resources) and remain their work. This copy adds solutions, explanations, extra data-review cells and Mac GPU support. The guides follow the same labs. The GRPO notebook is from the course's [RL in Production Cohort](https://github.com/RajatDandekar/RL-in-Production-Cohort) repo.
 
-The preference data is Anthropic's [HH-RLHF](https://huggingface.co/datasets/Anthropic/hh-rlhf) dataset.
+The LLM router is a small teaching version of [RouteLLM](https://arxiv.org/abs/2406.18665), trained on the [LMSYS Arena votes](https://huggingface.co/datasets/lmsys/lmsys-arena-human-preference-55k).
+
+The RLHF preference data is Anthropic's [HH-RLHF](https://huggingface.co/datasets/Anthropic/hh-rlhf) dataset.
